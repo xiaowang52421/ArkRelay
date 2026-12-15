@@ -24,6 +24,16 @@ if (args is ["--install", var zipPath, var output])
 }
 if (args.Length < 1) throw new ArgumentException("Provide the path to the extracted MAA release.");
 string engine = Path.GetFullPath(args[0]);
+string official = new DeviceSettings().Package;
+string bilibili = new DeviceSettings { Client = "Bilibili" }.Package;
+string app = $"  mCurrentFocus=Window{{a1 u0 {official}/.MainActivity}}";
+string channel = $"  mCurrentFocus=Window{{b2 u0 {bilibili}/.MainActivity}}";
+if (!Device.GameFocused(app, official) || !Device.GameFocused(channel, bilibili)
+    || Device.GameFocused(channel, official) || Device.GameFocused(app, bilibili)
+    || Device.GameFocused("  mCurrentFocus=null", official)
+    || Device.GameFocused(app + "\r\n" + channel, official)
+    || Device.GameFocused("mCurrentFocus=Window{123 u0 com.android.settings/com.android.settings.FallbackHome}", official))
+    throw new InvalidDataException("Unexpected Android foreground decision.");
 var vision = new Vision(engine);
 var logDir = Path.Combine(AppContext.BaseDirectory, "native-log");
 using (var blank = new Bitmap(1280, 720))
@@ -88,6 +98,25 @@ Signal("""{"what":"StageDrops","details":{"stage":{"stageCode":"1-7"},"stars":3,
 Signal("""{"what":"FightTimes","details":{"times_finished":1,"finished":true}}""");
 step.Verify();
 if (step.Drop?.Items["30012"] != 1) throw new InvalidDataException("Callback settlement lost.");
+void RejectSignal<T>(string body) where T : Exception
+{
+    try { Signal(body); }
+    catch (T) { return; }
+    throw new InvalidDataException("Unexpectedly accepted signal " + body);
+}
+const string reward = """{"what":"StageDrops","details":{"stage":{"stageCode":"1-7"},"stars":3,"drops":[]}}""";
+RejectSignal<InvalidDataException>(reward);
+step = new(Step.Fight("1-7"), data, _ => { });
+RejectSignal<InvalidDataException>(reward);
+RejectSignal<InvalidDataException>("""{"what":"SanityBeforeStage","details":{}}""");
+Signal("""{"what":"SanityBeforeStage","details":{"current_sanity":2,"max_sanity":130}}""");
+RejectSignal<InvalidOperationException>("""{"what":"FightTimes","details":{"series":2,"sanity_cost":6}}""");
+RejectSignal<InvalidOperationException>("""{"what":"FightTimes","details":{"series":1,"sanity_cost":12}}""");
+Signal("""{"what":"FightTimes","details":{"series":1,"sanity_cost":6}}""");
+RejectSignal<InvalidDataException>(reward);
+step.Verify();
+if (!step.TooLittleSanity || step.Drop != null) throw new InvalidDataException("Expected an uncharged stop.");
+Console.WriteLine("Verified foreground, channel, sanity, multiplier and settlement checks.");
 if (args.Length == 2)
 {
     using var background = new Bitmap(args[1]);

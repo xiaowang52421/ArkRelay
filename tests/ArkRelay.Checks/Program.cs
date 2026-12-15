@@ -86,6 +86,14 @@ Check("preflight leaves inventory unchanged", planProfile.Stock[Rock] == 4 && pl
 var fixedCost = planner.Project(new() { Daily = new() { Mode = "fixed", Budget = 20, MaxRuns = 8 } }, now);
 Check("fixed stage leaves unspendable AP", fixedCost is { Runs: 3, Spent: 18 });
 Check("projection honors permission", planner.Project(sugar, now).Runs == 0);
+var walkthrough = new Profile
+{
+    MaterialGoals = new() { [Rock] = 12 }, Stock = new() { [Rock] = 3 }, StockConfirmed = true,
+    Daily = new() { Mode = "goal", Allowed = ["1-7"] }
+};
+Check("offline walkthrough starts with nine rocks missing", planner.Build(walkthrough, now).Missing.Single() is { Id: Rock, Gap: 9 });
+Check("offline walkthrough respects six runs", planner.Project(walkthrough, now) is
+    { Runs: 6, Spent: 36, Stages.Length: 1 } && walkthrough.Stock[Rock] == 3);
 var pairPlan = new Profile
 {
     StockConfirmed = true,

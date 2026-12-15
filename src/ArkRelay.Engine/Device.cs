@@ -108,10 +108,17 @@ internal static class Device
         else
         {
             var windows = Invoke(s.Adb, token, "-s", s.Address, "shell", "dumpsys", "window");
-            var focus = Regex.Match(windows, @"(?m)^\s*mCurrentFocus=Window\{[^\r\n}]*\s(?<pkg>[A-Za-z0-9_.]+)/");
-            if (!focus.Success || focus.Groups["pkg"].Value != s.Package)
+            if (!GameFocused(windows, s.Package))
                 throw new InvalidOperationException("所选渠道的《明日方舟》不在安卓前台。请打开游戏、关闭遮挡窗口并检查官服或 B 服选择。");
         }
+    }
+
+    internal static bool GameFocused(string windows, string package)
+    {
+        var focus = Regex.Matches(windows, @"(?m)^[ \t]*mCurrentFocus=([^\r\n]*)");
+        if (focus.Count != 1) return false;
+        var window = Regex.Match(focus[0].Groups[1].Value, @"^Window\{[^}]*\s(?<pkg>[A-Za-z0-9_.]+)/");
+        return window.Success && window.Groups["pkg"].Value == package;
     }
 
     public static nint GameWindow()

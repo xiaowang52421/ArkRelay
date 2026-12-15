@@ -139,6 +139,8 @@ internal sealed class Run(GameData data, LocalFiles files, Action<Notice> send, 
         public ScanResult? Scan { get; private set; }
         public Settlement? Drop { get; private set; }
         public bool TooLittleSanity { get; private set; }
+        private bool _sanityRead;
+        private bool _singleRun;
         private int _progress;
         private string _lastLabel = "";
 
@@ -173,6 +175,7 @@ internal sealed class Run(GameData data, LocalFiles files, Action<Notice> send, 
                     if (!info.TryGetProperty("current_sanity", out var sanity))
                         throw new InvalidDataException("无法确认当前理智，已暂停。");
                     int available = sanity.GetInt32();
+                    _sanityRead = true;
                     TooLittleSanity = available < data.Stages[step.Code].Ap;
                     send(new("status", $"作战前理智 {available} / {info.GetProperty("max_sanity").GetInt32()}"));
                     break;
@@ -180,9 +183,12 @@ internal sealed class Run(GameData data, LocalFiles files, Action<Notice> send, 
                     if (!info.TryGetProperty("series", out var count) || count.GetInt32() != 1 ||
                         !info.TryGetProperty("sanity_cost", out var cost) || cost.GetInt32() != data.Stages[step.Code].Ap)
                         throw new InvalidOperationException("游戏中的代理倍率或理智消耗与计划不符。");
+                    _singleRun = true;
                     break;
                 case "StageDrops" when step.Code != null:
                     if (Drop != null) throw new InvalidDataException("同一局收到重复结算，请核对仓库。");
+                    if (!_sanityRead || !_singleRun || TooLittleSanity)
+                        throw new InvalidDataException("结算与战前理智或代理倍率无法核对，已暂停。");
                     Drop = Settlement.Read(info, step.Code, data);
                     break;
             }
