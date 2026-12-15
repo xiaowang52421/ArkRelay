@@ -26,9 +26,27 @@ public sealed record Module(string Id, string Name, int Level, Dictionary<string
 public sealed record Operator(string Name, int Rarity, string Job, string Branch, string Position, string[] Tags, int[] Caps,
     Dictionary<string, int>[] Promotions, Dictionary<string, int>[] Upgrades, Skill[] Skills, Module[] Modules);
 public sealed record Recipe(Dictionary<string, int> Parts, int Lmd, string Room);
-public sealed record Stage(string Id, int Ap, string Days, Dictionary<string, long[]> Yields)
+public sealed record DropRange(int Lower, int Upper, int[]? Exceptions = null)
+{
+    public bool Contains(int amount) => amount >= Lower && amount <= Upper && Exceptions?.Contains(amount) != true;
+}
+public sealed record Stage(string Id, int Ap, string Days, Dictionary<string, long[]> Yields, Dictionary<string, DropRange> Bounds)
 {
     public bool Open(int weekday) => Days.Contains((char)('0' + weekday));
+
+    public void VerifyDrops(IReadOnlyDictionary<string, int> amounts, Catalog catalog)
+    {
+        foreach (var (id, range) in Bounds)
+        {
+            int amount = amounts.GetValueOrDefault(id);
+            if (!range.Contains(amount))
+                throw new InvalidDataException($"{catalog.Name(id)}的数量 {amount} 与单局奖励不符，请核对结算。");
+        }
+        if (amounts.Keys.Any(id => !Bounds.ContainsKey(id)))
+            throw new InvalidDataException("结算包含未确认的物品，请核对仓库。");
+        if (Id.StartsWith("pro_", StringComparison.Ordinal) && amounts.Where(p => p.Key != Catalog.Lmd).Sum(p => p.Value) != 1)
+            throw new InvalidDataException("芯片关应获得一枚芯片或芯片组，请核对结算。");
+    }
 }
 
 public sealed record Catalog(Dictionary<string, Operator> Operators, Dictionary<string, Recipe> Recipes,

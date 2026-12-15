@@ -77,13 +77,13 @@ internal sealed class BattleReader(GameData data, ScreenText text, ItemIndex ite
         for (int n = money; n < tiles.Length; n++)
         {
             var t = tiles[n];
-            if (!t.Certain || (n != money && !stage.Yields.ContainsKey(t.Id)))
+            if (!t.Certain || !stage.Bounds.ContainsKey(t.Id))
                 throw new InvalidDataException($"第 {n + 1} 个奖励图标无法与 {requested} 的掉落表对应，请核对仓库。");
             int count;
             if (t.Id == Catalog.Lmd && requested is "CE-5" or "CE-6")
             {
                 // The counter can be abbreviated to 万 in the game.
-                count = Planner.FixedLmd(requested);
+                count = stage.Bounds[Catalog.Lmd].Lower;
             }
             else
             {
@@ -97,14 +97,12 @@ internal sealed class BattleReader(GameData data, ScreenText text, ItemIndex ite
                     .GroupBy(l => l.Value).SingleOrDefault(g => g.Count() >= 2);
                 if (votes == null) throw new InvalidDataException($"{data.Catalog.Name(t.Id)}的掉落数量不清晰，请核对仓库。");
                 count = int.Parse(votes.Key);
-                if (t.Id == Catalog.Lmd && count != stage.Ap * 12 ||
-                    t.Id != Catalog.Lmd && count > Math.Max(10, 2 * Math.Ceiling((double)stage.Yields[t.Id][0] / stage.Yields[t.Id][1])))
-                    throw new InvalidDataException($"{data.Catalog.Name(t.Id)}数量异常，请核对本次是否为单局。");
             }
             amounts[t.Id] = amounts.GetValueOrDefault(t.Id) + count;
         }
         if (tiles.Length == money + 1 && screen.In(198, 618, 1235, 690).Any(t => t.Value.Contains("掉落") || t.Value.Contains("物资")))
             throw new InvalidDataException("结算中仍有未确认的奖励栏，请核对仓库。");
+        stage.VerifyDrops(amounts, data.Catalog);
         return new(requested, amounts);
     }
 }

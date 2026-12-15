@@ -23,6 +23,48 @@ Check("UTC+8 after reset", GameData.Weekday(DateTimeOffset.Parse("2026-12-14T20:
 Check("weekly resource rotation", data.Stages["CE-6"].Open(2) && !data.Stages["CE-6"].Open(1));
 Check("large samples are not truncated", data.Stages["1-7"].Yields[Rock][1] > int.MaxValue);
 Check("default daily does not spend", planner.Build(new(), now).Next == null);
+foreach (var (code, stage) in data.Stages)
+{
+    Check($"reward metadata for {code}", stage.Bounds.ContainsKey(Catalog.Lmd) &&
+        stage.Bounds.All(p => data.Catalog.Items.ContainsKey(p.Key) && p.Value.Lower >= 0 &&
+            p.Value.Lower <= p.Value.Upper && p.Value.Contains(p.Value.Lower) && p.Value.Contains(p.Value.Upper)) &&
+        stage.Yields.Keys.All(stage.Bounds.ContainsKey));
+}
+var rockStage = data.Stages["1-7"];
+rockStage.VerifyDrops(new Dictionary<string, int> { ["4001"] = 72, [Rock] = 1, ["2001"] = 1, ["3003"] = 1 }, data.Catalog);
+Reject<InvalidDataException>("required reward missing", () => rockStage.VerifyDrops(
+    new Dictionary<string, int> { ["4001"] = 72, ["2001"] = 2 }, data.Catalog));
+Reject<InvalidDataException>("amount beyond upper bound", () => rockStage.VerifyDrops(
+    new Dictionary<string, int> { ["4001"] = 72, [Rock] = 3, ["2001"] = 2 }, data.Catalog));
+Reject<InvalidDataException>("wrong stage reward", () => rockStage.VerifyDrops(
+    new Dictionary<string, int> { ["4001"] = 72, [Rock] = 1, ["2001"] = 1, ["4006"] = 20 }, data.Catalog));
+Check("excluded counts", !data.Stages["5-10"].Bounds[Rock].Contains(1) && data.Stages["5-10"].Bounds[Rock].Contains(2));
+Check("separate fixed LMD rewards", data.Stages["1-1"].Bounds[Catalog.Lmd].Lower == 660 &&
+    data.Stages["S4-6"].Bounds[Catalog.Lmd].Lower == 3480 && data.Stages["6-1"].Bounds[Catalog.Lmd].Lower == 1216);
+Check("low-sample drops remain identifiable", !data.Stages["15-8"].Yields.ContainsKey("2003") &&
+    data.Stages["15-8"].Bounds.ContainsKey("2003"));
+var chipStage = data.Stages["PR-A-1"];
+chipStage.VerifyDrops(new Dictionary<string, int> { ["4001"] = 216, ["3231"] = 1 }, data.Catalog);
+Reject<InvalidDataException>("missing chip", () =>
+    chipStage.VerifyDrops(new Dictionary<string, int> { ["4001"] = 216 }, data.Catalog));
+Reject<InvalidDataException>("two chips", () => chipStage.VerifyDrops(
+    new Dictionary<string, int> { ["4001"] = 216, ["3231"] = 1, ["3261"] = 1 }, data.Catalog));
+data.Stages["SK-5"].VerifyDrops(new Dictionary<string, int> { ["4001"] = 360, ["3114"] = 3, ["3401"] = 10 }, data.Catalog);
+data.Stages["AP-5"].VerifyDrops(new Dictionary<string, int> { ["4001"] = 360, ["4006"] = 22 }, data.Catalog);
+Reject<InvalidDataException>("voucher limit", () => data.Stages["AP-5"].VerifyDrops(
+    new Dictionary<string, int> { ["4001"] = 360, ["4006"] = 23 }, data.Catalog));
+var vouchers = new Profile
+{
+    StockConfirmed = true, MaterialGoals = new() { ["4006"] = 21 },
+    Daily = new() { Mode = "goal", Allowed = ["AP-5"], Budget = 90, MaxRuns = 3, Base = false, Friends = false, Award = false }
+};
+var monday = now.AddDays(-1);
+var supplyPlan = planner.Project(vouchers, monday);
+Check("conservative voucher projection", supplyPlan.Runs == 2 && supplyPlan.Stages.Single().AverageDrops["4006"] == 40);
+var voucherSession = new Session(data, planner, vouchers);
+voucherSession.Finish(voucherSession.Next(monday)!, new("AP-5", new() { ["4001"] = 360, ["4006"] = 21 }));
+Check("actual voucher count ends goal early", voucherSession.Next(monday) == null &&
+    voucherSession.Runs == 1 && voucherSession.Spent == 30);
 
 var e2 = new Profile { Goals = new() { [Exu] = new() { Elite = 2 } } };
 var bill = planner.Costs(e2);

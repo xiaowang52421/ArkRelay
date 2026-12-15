@@ -150,7 +150,7 @@ async function project() {
     <div class="section-label">各关预计总掉落 ${tag('仅试算，不操作游戏','good')}</div>
     ${rows}<div class="callout">${icon('info')}${esc(result.reason)}</div>
     ${gaps.length?`<div class="section-label">预计还需</div><div class="review-grid">${gaps.map(m=>`<div>${esc(itemName(m.id))}<b>${num(m.gap)}</b></div>`).join('')}</div>`:''}
-    <p class="hint">按常规排期、已选关卡和本次预算推演，假定当前理智足够。历史平均掉落按关卡汇总，累计满一件才计入仓库。实际托管只会根据三星结算更新库存和下一局。</p>`,
+    <p class="hint">按常规排期、已选关卡和本次预算推演，假定当前理智足够。平均掉落累计满一件才计入仓库。采购凭证按每局 20 张估算。实际托管只会根据三星结算更新库存和下一局。</p>`,
     btn('未来七天','week','calendar','soft')+btn('调整作战','fight','tune')+btn('完成','close','','primary'),'wide');
 }
 async function week(){
@@ -177,7 +177,7 @@ async function week(){
       <div class="day-total"><b>${p.spent} 理智</b><small>${p.remaining.length?'还差 '+p.remaining.length+' 种':'无材料缺口'}</small></div></div>`;
   }).join('');
   const stats=[['七天预计局数',runs],['总消耗',spent+' 理智'],['安排作战',days.filter(d=>d.plan.runs).length+' 天'],['七天后还差',end.length+' 种']];
-  const summary=complete&&Object.keys(view.plan.costs).length?`按平均掉落，预计 ${date(complete)} 备齐材料。请按计划手动加工和培养。`:
+  const summary=complete&&Object.keys(view.plan.costs).length?`按预计掉落推演， ${date(complete)} 备齐材料。请按计划手动加工和培养。`:
     '按每天执行一次当前方案推算。预算与次数每天重置，未用预算不结转。';
   modal('未来七天',`<div class="stats projection">${stats.map(([label,n])=>`<div><span>${label}</span><b>${n}</b></div>`).join('')}</div>
     <div class="callout">${icon('calendar')}<span>${summary}</span></div>

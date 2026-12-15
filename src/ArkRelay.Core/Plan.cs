@@ -27,7 +27,10 @@ public sealed class Planner
             var rates = stage.Yields.ToDictionary(x => x.Key, x => (double)x.Value[0] / x.Value[1]);
             double xp = Catalog.Records.Sum(x => rates.GetValueOrDefault(x.Key) * x.Value);
             if (xp > 0) rates[Catalog.Xp] = xp;
-            if (code is "CE-6" or "CE-5") rates[Catalog.Lmd] = FixedLmd(code);
+            // The matrix excludes LMD and vouchers. Use the guaranteed
+            // quantity for each missing rate, never a made-up sample size.
+            foreach (var (id, bounds) in stage.Bounds)
+                if (bounds.Lower > 0) rates.TryAdd(id, bounds.Lower);
             _yields.Add(code, rates);
             // A small allowlist must never turn an incidental drop into the
             // best known source. Compare to all stages before filtering.
@@ -49,13 +52,6 @@ public sealed class Planner
         }
         foreach (string id in _catalog.Items.Keys) Depth(id);
     }
-
-    public static int FixedLmd(string code) => code switch
-    {
-        "CE-6" => 10000,
-        "CE-5" => 7500,
-        _ => throw new ArgumentException("该关没有固定的货物运送奖励。", nameof(code))
-    };
 
     public Dictionary<string, long> Costs(Profile profile)
     {

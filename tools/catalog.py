@@ -17,6 +17,36 @@ SUPPLY = {"CE-5", "CE-6", "LS-5", "LS-6", "CA-5", "AP-5", "SK-5"}
 SUPPLY.update(f"PR-{group}-{level}" for group in "ABCD" for level in [1, 2])
 
 
+def reward_bounds(stage, table, used):
+    """Single-run checks are independent of the matrix sample threshold."""
+    code, ap = stage["code"], stage["apCost"]
+    if table["code"] != code or table["apCost"] != ap or not table["canBattleReplay"]:
+        raise ValueError(f"Stage and CN data disagree for {code}")
+    limits = {x["itemId"]: x["bounds"] for x in stage["dropInfos"]
+              if x.get("itemId") in used and x["dropType"] in {"NORMAL_DROP", "EXTRA_DROP", "SPECIAL_DROP"}}
+    regular = {x["id"] for x in table["stageDropInfo"]["displayDetailRewards"]
+               if x["dropType"] == "NORMAL" and x["occPercent"] == "ALWAYS"}
+    # Three-star LMD is the base reward plus any fixed map-specific reward.
+    # See data/README.md for the exceptional maps and shop voucher sources.
+    base = table["goldGain"]
+    if code in {"CE-5", "CE-6"}:
+        lmd = {"CE-5": 7500, "CE-6": 10000}[code]
+    elif "4001" in regular:
+        lmd = {0: {6: 660, 9: 1020, 12: 1500, 15: 2040, 18: 2700, 21: 3480}, 180: {18: 1216}}[base][ap]
+    else:
+        if base != ap * 10:
+            raise ValueError(f"Unexpected LMD reward for {code}")
+        lmd = base * 12 // 10
+    limits["4001"] = dict(lower=lmd, upper=lmd)
+    if code == "AP-5":
+        limits["4006"] = dict(lower=20, upper=22)
+    if code == "SK-5":
+        limits["3401"] = dict(lower=10, upper=10)
+    if not regular.issubset(limits):
+        raise ValueError(f"Missing fixed drops for {code}: {regular - limits.keys()}")
+    return dict(sorted(limits.items()))
+
+
 def costs(rows):
     out = {}
     for row in rows or []:
@@ -32,7 +62,7 @@ def generate(cache: Path, target: Path, refresh: bool):
         path = cache / (name + ".json")
         url = url or EXCEL + path.name
         if refresh or not path.exists():
-            request = Request(url, headers={"User-Agent": "ArkRelay/0.1 (github.com/xiaowang52421/ArkRelay)"})
+            request = Request(url, headers={"User-Agent": "ArkRelay/0.2 (github.com/xiaowang52421/ArkRelay)"})
             with urlopen(request, timeout=150) as response:
                 payload = response.read()
             json.loads(payload)
@@ -47,10 +77,11 @@ def generate(cache: Path, target: Path, refresh: bool):
     equipment = read("uniequip_table")
     buildings = read("building_data")
     items = read("item_table")["items"]
+    stage_table = read("stage_table")["stages"]
     matrix = read("matrix", PENGUIN + "result/matrix?server=CN")["matrix"]
     stages = read("penguin_stages", PENGUIN + "stages?server=CN")
     operators = {}
-    used = {"2001", "2002", "2003", "2004", "4001", "4006", "32001"}
+    used = {"2001", "2002", "2003", "2004", "3003", "3112", "3113", "3114", "3401", "4001", "4006", "32001"}
     for key, char in sorted(characters.items()):
         if not key.startswith("char_") or char["isNotObtainable"]:
             continue
@@ -115,14 +146,15 @@ def generate(cache: Path, target: Path, refresh: bool):
         if code in route:
             raise ValueError(f"Ambiguous stage {code}")
         route[code] = dict(id=key, ap=stage["apCost"], days="1234567" if regular else DAYS[code.rsplit("-", 1)[0]],
-                           yields=dict(sorted(rates.get(key, {}).items())))
+                           yields=dict(sorted(rates.get(key, {}).items())),
+                           bounds=reward_bounds(stage, stage_table[key], used))
     if len(operators) < 400 or not SUPPLY.issubset(route) or "30012" not in route["1-7"]["yields"]:
         raise ValueError("Incomplete CN snapshot")
     meta = dict(date=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).date().isoformat(),
                 inputs=inputs, attribution="关卡掉落统计来自企鹅物流数据统计（penguin-stats.io），CC BY-NC 4.0")
     for name, value in [("catalog", catalog), ("stages", dict(sorted(route.items()))), ("sources", meta)]:
         (target / (name + ".json")).write_text(
-            json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+            json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
     print(f"{len(operators)} operators, {len(recipes)} recipes, {len(route)} stages, {len(used)} items")
 
 
