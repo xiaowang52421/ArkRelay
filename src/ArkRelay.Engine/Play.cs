@@ -18,18 +18,18 @@ internal sealed class Play(Screens link, ScreenText text, Action<Notice> send, C
         if (token.WaitHandle.WaitOne(ms)) token.ThrowIfCancellationRequested();
     }
 
-    public GameScreen Read(bool preview = false)
+    public GameScreen Read()
     {
         using var image = link.Capture();
         _captured = Stopwatch.GetTimestamp();
         _current = GameScreen.Read(image, text, token);
-        if (preview || _lastSent != Current.Page || _sinceFrame.Elapsed.TotalSeconds >= 5)
+        if (_lastSent != Current.Page || _sinceFrame.Elapsed.TotalSeconds >= 5)
         {
             send(new("frame", Current.Title, Frame: Frame.Preview(image, Current)));
             _sinceFrame.Restart();
             _lastSent = Current.Page;
         }
-        if (!preview && Current.Page is Page.WrongSize or Page.Blocked)
+        if (Current.Page is Page.WrongSize or Page.Blocked)
             throw new InvalidOperationException($"{Current.Title}。{Current.Hint}");
         return Current;
     }

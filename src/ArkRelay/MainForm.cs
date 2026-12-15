@@ -180,21 +180,20 @@ internal sealed class MainForm : Form
                 return _device.Adb;
             case "devices":
                 return await Task.Run(() => Device.List(_device.Adb, CancellationToken.None));
-            case "image":
-                if (Pick("选择游戏原始截图", "游戏截图|*.png;*.jpg;*.jpeg;*.bmp") is not { } image) return null;
-                return await Task.Run(() => Frame.Inspect(image));
             case "run":
                 var mode = Value();
                 string[]? paths = null;
-                if (mode == "images")
+                if (mode is "image" or "images")
                 {
                     using var picker = new OpenFileDialog
                     {
-                        Title = "选择仓库和干员列表截图，可多选", Multiselect = true, CheckFileExists = true,
+                        Title = mode == "image" ? "选择游戏原始截图" : "选择仓库和干员列表截图，可多选",
+                        Multiselect = mode == "images", CheckFileExists = true,
                         RestoreDirectory = true, Filter = "游戏截图|*.png;*.jpg;*.jpeg;*.bmp"
                     };
                     if (picker.ShowDialog(this) != DialogResult.OK) return null;
                     paths = picker.FileNames;
+                    if (mode == "image") mode = "preview";
                 }
                 using (var cts = new CancellationTokenSource())
                 {

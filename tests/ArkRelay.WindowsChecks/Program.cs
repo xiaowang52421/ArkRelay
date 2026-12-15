@@ -208,10 +208,25 @@ using (var reader = new ScreenText())
     var battle = new BattleReader(data, reader, new ItemIndex(Path.Combine(AppContext.BaseDirectory, "data"), data.Catalog), CancellationToken.None);
     GameScreen Read(Bitmap b) => GameScreen.Read(b, reader, CancellationToken.None);
     var off = battle.Check(Read(disabled), "1-7");
-    var on = battle.Check(Read(wrong), "1-7");
+    var detail = Read(wrong);
+    var on = battle.Check(detail, "1-7");
     var shortRun = battle.Check(Read(low), "1-7");
     if (off.Enabled || !on.Enabled || on.Sanity != 122 || on.Cost != 6 || shortRun.Sanity >= shortRun.Cost)
         throw new InvalidDataException("Unexpected stage check.");
+    foreach (var (image, next, ready, expected) in new (Bitmap, string?, bool, string)[]
+        {
+            (wrong, "1-7", true, "当前理智 122，单局消耗 6"),
+            (disabled, "1-7", true, "未开启"),
+            (low, "1-7", false, "理智不足"),
+            (multi, "1-7", false, "单局 ×1"),
+            (wrong, "1-6", false, "切换到该关"),
+            (wrong, null, false, "没有可执行的作战")
+        })
+    {
+        var inspected = Frame.Inspect(image, image == wrong ? detail : Read(image), battle, next).Observation;
+        if (inspected.Ready != ready || !inspected.Hint.Contains(expected))
+            throw new InvalidDataException("Unexpected read-only preflight: " + inspected.Hint);
+    }
     static void Reject(Action run)
     {
         try { run(); }

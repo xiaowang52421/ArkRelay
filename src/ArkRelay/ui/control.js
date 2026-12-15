@@ -18,8 +18,8 @@ function settingsPage() {
     <div class="inline">${btn('保存连接','saveDevice','check','primary')}${btn('保存并识别','run','scan','','preview')}</div>
   </form><div class="stack">
     <div class="card">${heading('本地识别',tag('已内置','good'),`舟策 ${esc(version)} · Windows x64`)}
-      <p>无需连接游戏，也可以用截图更新档案。请选择同一账号的干员列表和仓库原图，支持多张。合并前可以核对每项变化。</p>
-      <div class="inline">${btn('从截图读档','run','image','primary','images')}${btn('检查单张画面','image','scan')}</div></div>
+      <p>无需连接游戏，也可以用截图更新档案。请选择同一账号的干员列表和仓库原图，支持多张。合并前可以核对每项变化。也可以检查关卡详情截图，查看理智、代理开关及与今日计划的匹配情况。</p>
+      <div class="inline">${btn('从截图读档','run','image','primary','images')}${btn('检查单张画面','run','scan','','image')}</div></div>
     <div class="card">${heading('档案管理',tag('仅存本机'))}<p>导出包含养成、库存和托管设置，不含连接信息、截图与执行记录。</p><div class="inline">${btn('导出档案','export','down')}${btn('导入档案','import','up','','profile')}</div></div>
     </div></div>
     <div class="card fine"><b>数据位置</b><p class="path-value">${esc(view.home)}</p><p>识别与规划都在本机完成。截图只在内存中处理，历史记录仅保存步骤和结算摘要。请先核对当前账号。</p></div>`;
@@ -70,9 +70,9 @@ function onNotice(n) {
   entry.textContent=`${label}　${n.text}${n.runs?`　${n.runs} 局 · ${n.spent} 理智`:''}`;
   $('#progressLog').prepend(entry);
 }
-const runNames={images:'从截图读档',preview:'识别画面',daily:'开始托管',scan:'扫描干员和仓库',roster:'扫描干员',depot:'扫描仓库'};
+const runNames={image:'检查单张画面',images:'从截图读档',preview:'识别画面',daily:'开始托管',scan:'扫描干员和仓库',roster:'扫描干员',depot:'扫描仓库'};
 async function start(mode) {
-  if(mode==='images'){await perform(mode);return;}
+  if(mode==='images'||mode==='image'){await perform(mode);return;}
   if(page==='settings')await configure();
   else view=await call('refresh');
   render();
@@ -95,6 +95,7 @@ async function start(mode) {
     <p class="hint">请核对账号，从主界面开始。${mode==='daily'&&plan.next?'也可直接打开 '+esc(plan.next)+' 的详情页，设为代理 ×1。此时会先作战，再处理其他日常。':''}执行期间请勿操作游戏，按 Esc 可停止发送操作。</p>`,cancel()+btn('确认执行','perform','play','primary',mode));
 }
 async function perform(mode) {
+  const local=mode==='images'||mode==='image';
   frame=null;pendingScan=null;
   progress(runNames[mode],true);
   try {
@@ -103,12 +104,12 @@ async function perform(mode) {
     view=result;
   }catch(error){
     busy=false;closeDialog();view=await call('refresh');render();
-    modal('执行已停止',`${frame?frameHtml(frame):''}<p class="error-text">${esc(error.message)}</p><p class="hint">${mode==='images'?'本次识别没有更改档案。':'已确认的结算保留在本地。游戏中的当前作战可能仍会继续，请核对后再操作。'}</p>`,(mode==='images'?'':btn('连接设置','goSettings','settings'))+btn('知道了','close','','primary'),frame?'wide':'normal');
+    modal('执行已停止',`${frame?frameHtml(frame):''}<p class="error-text">${esc(error.message)}</p><p class="hint">${local?'本次识别没有更改档案。':'已确认的结算保留在本地。游戏中的当前作战可能仍会继续，请核对后再操作。'}</p>`,(local?'':btn('连接设置','goSettings','settings'))+btn('知道了','close','','primary'),frame?'wide':'normal');
     return;
   }finally {busy=false;}
   closeDialog();render();
   if(pendingScan)await review(pendingScan);
-  else if(mode==='preview')showFrame();
+  else if(mode==='preview'||mode==='image')showFrame();
   else {
     const final=view.history[0];
     modal('本次调度结束',`<div class="mini-stats"><div><b>${final.runs}</b>局完成</div><div><b>${final.spent}</b>理智已结算</div></div><p>${esc(final.text)}</p>`,btn('查看记录','goHistory','log')+btn('完成','close','','primary'));
@@ -148,10 +149,6 @@ Object.assign(actionsMap,{
     }catch(error){el.textContent=error.message;}
   },
   setAddress:v=>{$('#deviceForm').elements.address.value=v;},
-  image:async()=>{
-    const result=await call('image');
-    if(result){frame=result;frameSource='导入截图';showFrame();}
-  },
   export:async()=>{if(await call('export'))toast('已导出本地档案');},
   import:async key=>{
     const result=await call('import',key);

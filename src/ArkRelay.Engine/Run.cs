@@ -28,6 +28,25 @@ internal sealed class Run(GameData data, LocalFiles files, Action<Notice> send, 
         send(new("status", "正在加载本地中文识别模型"));
         using var text = new ScreenText();
         var icons = new ItemIndex(Path.Combine(AppContext.BaseDirectory, "data"), data.Catalog);
+        var battle = new BattleReader(data, text, icons, token);
+        if (request.Mode != "images" && !(request.Mode == "preview" && request.Files != null))
+            request.Device.Validate();
+        if (request.Mode == "preview")
+        {
+            bool offline = request.Files != null;
+            send(new("status", offline ? "检查本地截图" : "检查连接与游戏画面"));
+            using var capture = request.Files switch
+            {
+                null => new Screens(request.Device, token).Capture(),
+                [var path] => Screenshot(path, 1),
+                _ => throw new InvalidDataException("检查画面时请选择一张截图。")
+            };
+            var screen = GameScreen.Read(capture, text, token);
+            var frame = Frame.Inspect(capture, screen, battle, planner.Build(profile, DateTimeOffset.Now).Next);
+            send(new("frame", screen.Title, offline ? "images" : "preview", Frame: frame));
+            send(new("done", frame.Observation.Hint));
+            return;
+        }
         var book = new ScanBook(data.Catalog, text, new(text, icons, token), token);
         if (request.Mode == "images")
         {
@@ -36,11 +55,8 @@ internal sealed class Run(GameData data, LocalFiles files, Action<Notice> send, 
             foreach (var (i, path) in request.Files.Index())
             {
                 token.ThrowIfCancellationRequested();
-                if (!Path.IsPathFullyQualified(path) || Path.GetExtension(path).ToLowerInvariant() is not (".jpg" or ".jpeg" or ".png" or ".bmp"))
-                    throw new InvalidDataException($"第 {i + 1} 个文件需要是本地游戏截图。");
                 send(new("status", $"识别本地截图 {i + 1} / {request.Files.Length}"));
-                using var file = File.OpenRead(path);
-                using var image = Screens.Decode(file);
+                using var image = Screenshot(path, i + 1);
                 var screen = GameScreen.Read(image, text, token);
                 send(new("frame", screen.Title, "images", Frame: Frame.Preview(image, screen)));
                 if (screen.Page is not (Page.Depot or Page.Roster))
@@ -51,15 +67,9 @@ internal sealed class Run(GameData data, LocalFiles files, Action<Notice> send, 
             return;
         }
 
-        request.Device.Validate();
         send(new("status", "检查连接与游戏画面"));
         var play = new Play(new(request.Device, token), text, send, token);
-        var first = play.Read(preview: true);
-        if (request.Mode == "preview")
-        {
-            send(new("done", first.Hint));
-            return;
-        }
+        var first = play.Read();
         if (!first.Entry) throw new InvalidOperationException(first.Hint + " 请从游戏主页开始。");
         play.Pause(390);
         var second = play.Read();
@@ -89,7 +99,6 @@ internal sealed class Run(GameData data, LocalFiles files, Action<Notice> send, 
         else if (second.Page != Page.Home) throw new InvalidOperationException("日常托管需要从主界面或计划内的关卡详情开始。");
         var session = new Session(data, planner, profile, startAtStage);
         var chores = new Chores(play);
-        var battle = new BattleReader(data, text, icons, token);
         while (session.Next(DateTimeOffset.Now) is { } step)
         {
             token.ThrowIfCancellationRequested();
@@ -109,6 +118,14 @@ internal sealed class Run(GameData data, LocalFiles files, Action<Notice> send, 
             send(new("finished", step.Title, step.Kind, Runs: session.Runs, Spent: session.Spent));
         }
         send(new("done", session.Reason, Runs: session.Runs, Spent: session.Spent));
+    }
+
+    private static Bitmap Screenshot(string path, int number)
+    {
+        if (!Path.IsPathFullyQualified(path) || Path.GetExtension(path).ToLowerInvariant() is not (".jpg" or ".jpeg" or ".png" or ".bmp"))
+            throw new InvalidDataException($"第 {number} 个文件需要是游戏截图。");
+        using var file = File.OpenRead(path);
+        return Screens.Decode(file);
     }
 
     private void FinishBook(ScanBook book)

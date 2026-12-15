@@ -95,10 +95,48 @@ internal static class WindowReplay
     {
         var game = new GameData(Path.Combine(AppContext.BaseDirectory, "data"));
         VerifyWindow(executable, game, new("preview", Pc), new(), [Done(Boards.Home())], "preview");
+        var home = Directory.CreateTempSubdirectory("ArkRelay-Inspect-");
+        try
+        {
+            var files = new LocalFiles(home.FullName);
+            var path = Path.Combine(home.FullName, "关卡详情.png");
+            using var image = Boards.Stage(true, 122, 1);
+            image.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            var result = Worker(executable, files, new("preview", new() { Platform = "adb" }, [path]), timeout.Token)
+                .GetAwaiter().GetResult();
+            var frame = result.Single(n => n.Kind == "frame");
+            if (frame.Activity != "images" || frame.Frame!.Observation.Ready ||
+                !frame.Frame.Observation.Hint.Contains("单局消耗 6") || result.Last().Kind != "done" ||
+                File.Exists(files.Account) || File.Exists(files.Settings))
+                throw new InvalidDataException("Offline stage inspection failed.");
+            Console.WriteLine("Verified offline preflight without a connected device or profile.");
+        }
+        finally { home.Delete(true); }
     }
 
     public static void Replay(GameData data, string executable, string directory, string kind)
     {
+        if (kind == "imports")
+        {
+            var home = Directory.CreateTempSubdirectory("ArkRelay-Import-");
+            try
+            {
+                var files = new LocalFiles(home.FullName);
+                using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+                string[] shots = ["depot", "stock", "stock2", "roster", "roster2"];
+                var request = new RunRequest("images", new() { Platform = "adb" },
+                    shots.Select(id => Path.Combine(directory, id + ".png")).ToArray());
+                var result = Worker(executable, files, request, timeout.Token).GetAwaiter().GetResult();
+                if (result.Last().Kind != "done" || result.Count(n => n.Kind == "frame" && n.Activity == "images") != shots.Length ||
+                    result.Any(n => n.Kind == "step") || File.Exists(files.Settings) || File.Exists(files.Account))
+                    throw new InvalidDataException("Offline scan must never use a device or save unconfirmed results.");
+                CheckScan(result.Single(x => x.Kind == "scan").Scan!);
+                Console.WriteLine("Verified a five-image offline import without profile changes.");
+            }
+            finally { home.Delete(true); }
+            return;
+        }
         Bitmap Shot(string name) => new(Path.Combine(directory, name + ".png"));
         Bitmap Home() => Shot("home");
         Cue[] frames = kind switch
@@ -149,7 +187,7 @@ internal static class WindowReplay
                 Click(Shot("team"), 1104, 525),
                 Done(Boards.Dialog("网络连接失败，请重新登录"))
             ],
-            _ => throw new ArgumentException("Use daily, scan, short or stop.")
+            _ => throw new ArgumentException("Use daily, scan, imports, short or stop.")
         };
         var profile = new Profile
         {
@@ -162,6 +200,12 @@ internal static class WindowReplay
             }
         };
         VerifyWindow(executable, data, new(kind == "scan" ? "scan" : "daily", Pc), profile, frames, kind);
+    }
+
+    private static void CheckScan(ScanResult scan)
+    {
+        if (scan.Roster is not { Count: >= 15 } || scan.Stock?["30012"] != 39 || scan.Orundum != 98000)
+            throw new InvalidDataException("Unexpected roster or depot scan.");
     }
 
     private static void VerifyWindow(string executable, GameData data, RunRequest request, Profile initial, Cue[] frames, string kind)
@@ -218,10 +262,9 @@ internal static class WindowReplay
                     }
                     else if (kind == "scan")
                     {
-                        var scan = notices.Single(x => x.Kind == "scan").Scan!;
-                        if (scan.Roster?.Count < 15 || scan.Roster == null || scan.Stock?["30012"] != 39 ||
-                            scan.Orundum != 98000 || profile.Stock.Count != 0)
-                            throw new InvalidDataException("Incorrect or unconfirmed scan persisted.");
+                        CheckScan(notices.Single(x => x.Kind == "scan").Scan!);
+                        if (profile.Stock.Count != 0 || profile.Roster.Count != 0)
+                            throw new InvalidDataException("Unconfirmed scan persisted.");
                     }
                     else if (kind == "daily")
                     {

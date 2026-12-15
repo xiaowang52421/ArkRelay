@@ -17,11 +17,21 @@ internal sealed record Frame(Observation Observation, string Jpeg)
         return new(report, Convert.ToBase64String(bytes.GetBuffer(), 0, (int)bytes.Length));
     }
 
-    public static Frame Inspect(string path)
+    public static Frame Inspect(Bitmap image, GameScreen screen, BattleReader battle, string? next)
     {
-        using var file = File.OpenRead(path);
-        using var capture = Screens.Decode(file);
-        using var reader = new ScreenText();
-        return Preview(capture, GameScreen.Read(capture, reader, CancellationToken.None));
+        var frame = Preview(image, screen);
+        if (screen.Page != Page.Stage) return frame;
+        Frame Report(bool ready, string hint) =>
+            frame with { Observation = frame.Observation with { Ready = ready, Hint = hint } };
+        Entry entry;
+        try { entry = battle.Check(screen, screen.Code!); }
+        catch (InvalidDataException error) { return Report(false, error.Message); }
+
+        string state = entry.Enabled ? "已开启" : "未开启，执行时会尝试打开";
+        string info = $"当前理智 {entry.Sanity}，单局消耗 {entry.Cost}。代理 ×1 {state}。";
+        if (entry.Sanity < entry.Cost) return Report(false, info + "理智不足，暂时无法开打。");
+        if (next == null) return Report(false, info + "今日计划没有可执行的作战。");
+        if (entry.Stage != next) return Report(false, info + $"计划第一关为 {next}，请切换到该关。");
+        return Report(true, info + "与今日计划一致，可直接从此页开始托管。");
     }
 }

@@ -16,13 +16,18 @@ internal sealed class ScreenText : IDisposable
     private readonly InferenceSession _detect;
     private readonly InferenceSession _read;
     private readonly string[] _alphabet;
-    private readonly RunOptions _options = new();
+    private readonly RunOptions _options;
     private const int LineHeight = 48;
     private const int Batch = 6;
 
     public ScreenText()
     {
-        OrtEnv.Instance().DisableTelemetryEvents();
+        try { OrtEnv.Instance().DisableTelemetryEvents(); }
+        catch (Exception e) when (e.GetBaseException() is DllNotFoundException)
+        {
+            throw new InvalidOperationException("无法加载本地识别组件。请完整解压舟策，并安装 Microsoft Visual C++ x64 运行库。", e);
+        }
+        _options = new();
         using var config = new SessionOptions
         {
             IntraOpNumThreads = Math.Min(4, Environment.ProcessorCount),
@@ -30,8 +35,13 @@ internal sealed class ScreenText : IDisposable
             GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL
         };
         config.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
-        InferenceSession Load(string purpose) => new(Path.Combine(AppContext.BaseDirectory,
-            "models", $"ch_PP-OCRv4_{purpose}_infer.onnx"), config);
+        InferenceSession Load(string purpose)
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, "models", $"ch_PP-OCRv4_{purpose}_infer.onnx");
+            if (!File.Exists(path))
+                throw new FileNotFoundException($"缺少识别模型 {Path.GetFileName(path)}。请完整解压舟策发行包。");
+            return new(path, config);
+        }
         _detect = Load("det");
         _read = Load("rec");
         _alphabet = ["", .. _read.ModelMetadata.CustomMetadataMap["character"].Split('\n'), " "];

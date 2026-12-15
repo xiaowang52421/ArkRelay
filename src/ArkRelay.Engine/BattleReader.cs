@@ -19,10 +19,12 @@ internal sealed class BattleReader(GameData data, ScreenText text, ItemIndex ite
     {
         if (screen.Page != Page.Stage || screen.Code != requested)
             throw new InvalidDataException($"需要 {requested} 的关卡详情，当前为“{screen.Title}”。");
+        if (!data.Stages.ContainsKey(requested))
+            throw new InvalidDataException($"{requested} 未收录在本次可托管关卡中。");
         var screenImage = screen.Pixels;
         var control = screen.Contains("代理指挥", 1100, 549, 1250, 623);
         if (control == null || !Stars(screenImage, false))
-            throw new InvalidOperationException("无法确认三星代理资格。请先通关并保存代理，关闭浮层。");
+            throw new InvalidDataException("无法确认三星代理资格。请先通关并保存代理，关闭浮层。");
         var start = screen.Require("开始行动");
         var label = screen.In(1092, 5, 1278, 77, .81)
             .SingleOrDefault(t => Regex.IsMatch(t.Value, @"\A[0-9]{1,3}/[0-9]{1,4}\z"));
@@ -40,16 +42,16 @@ internal sealed class BattleReader(GameData data, ScreenText text, ItemIndex ite
             throw new InvalidDataException("两次读取的当前理智不一致。");
         if (ap != data.Stages[requested].Ap || checks[1].Score < .9 || checks[1].Value != "1" ||
             checks[2].Score < .8 || checks[2].Value != "-" + ap)
-            throw new InvalidOperationException($"请将 {requested} 设为单局 ×1。应消耗 {data.Stages[requested].Ap} 理智，画面显示 {ap}。");
+            throw new InvalidDataException($"请将 {requested} 设为单局 ×1。应消耗 {data.Stages[requested].Ap} 理智，画面显示 {ap}。");
         if (sanity >= ap && screenImage.Fraction(new(1051, start.Y - 18, 69, 35),
             (r, g, b) => b > 125 && g > 75 && b - r > 78) < .61)
-            throw new InvalidOperationException("开始行动按钮被遮挡或不可用。");
+            throw new InvalidDataException("开始行动按钮被遮挡或不可用。");
 
         var toggleArea = new Rectangle(1080, control.Y - 15, 43, 30);
         bool enabled = screenImage.Fraction(toggleArea, (r, g, b) => b > 150 && g > 96 && b - r > 70) > .43;
         bool off = screenImage.Fraction(toggleArea, (r, g, b) => Math.Abs(r - b) < 15 && g is > 131 and < 211) > .72 &&
             screenImage.Fraction(new(1061, control.Y - 7, 14, 14), (r, g, b) => Math.Min(Math.Min(r, g), b) > 219) > .6;
-        if (!enabled && !off) throw new InvalidOperationException("无法确定代理开关状态，请手动开启代理指挥。");
+        if (!enabled && !off) throw new InvalidDataException("无法确定代理开关状态，请手动开启代理指挥。");
         return new(requested, sanity, ap, enabled, new(1068, control.Y), start);
     }
 
