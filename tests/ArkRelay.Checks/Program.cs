@@ -79,6 +79,23 @@ Check("prioritize useful yield", rockThenStop.Next == "1-7" && rockThenStop.Choi
 Check("stop for unselected gaps", planner.Build(mixed with { Stock = new() { [Rock] = 6 } }, now).Next == null);
 Check("stock estimates unaffected by permissions",
     rockThenStop.Missing.SequenceEqual(planner.Build(mixed with { Daily = new() }, now).Missing));
+var expected = planner.Project(planProfile, now);
+Check("preflight estimated crafting", expected is { Runs: 2, Spent: 12, Remaining.Length: 0 });
+Check("preflight includes secondary drops", expected.Stages.Single().AverageDrops[Rock] is > 2 and < 3);
+Check("preflight leaves inventory unchanged", planProfile.Stock[Rock] == 4 && planProfile.Stock.Count == 3);
+var fixedCost = planner.Project(new() { Daily = new() { Mode = "fixed", Budget = 20, MaxRuns = 8 } }, now);
+Check("fixed stage leaves unspendable AP", fixedCost is { Runs: 3, Spent: 18 });
+Check("projection honors permission", planner.Project(sugar, now).Runs == 0);
+var pairPlan = new Profile
+{
+    StockConfirmed = true,
+    MaterialGoals = new() { [Rock] = 2, [Catalog.Lmd] = 10000 },
+    Daily = new() { Mode = "goal", Allowed = ["CE-6", "1-7"], MaxRuns = 8, Budget = 100 }
+};
+Check("project switches stage after covering a gap", planner.Project(pairPlan, now) is
+    { Stages.Length: 2, Runs: 3, Spent: 48, Remaining.Length: 0 });
+Check("project respects the weekday", planner.Project(pairPlan, now.AddDays(-1)) is
+    { Stages.Length: 1, Runs: 2, Spent: 12, Remaining.Length: 1 });
 Check("insufficient budget", planner.Build(planProfile, now, spent: 25).Next == null);
 Check("run limit", planner.Build(planProfile, now, runs: 5).Next == null);
 Check("unverified stock", planner.Build(planProfile with { StockConfirmed = false }, now).Next == null);

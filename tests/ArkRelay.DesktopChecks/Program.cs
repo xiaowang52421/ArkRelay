@@ -152,7 +152,12 @@ internal static class Program
         await Click("[name=allowed][value='1-7']", "$('#planPreview').textContent.includes('1-7')");
         await Capture("fight");
         await Click("[data-submit=saveFight]", "view.plan.next==='1-7' && !$('#modal').open");
+        await Wait("$('.hero p').textContent.includes('固源岩')");
         await Capture("today");
+        await Click("[data-act=project]", "$('.projection') && $('#modal').innerText.includes('1-7')");
+        await Wait("view.profile.stock['30012']===3");
+        await Capture("projection");
+        await Click("#modal .close", "!$('#modal').open");
         await Page("pulls");
         await Action("""
             $('[name=target]').value='char_103_angel';

@@ -63,7 +63,7 @@ function todayPage() {
   const hero=`<div class="hero"><div class="hero-kicker"><span></span>今日方案</div><h2>${esc(title)}</h2><p>${esc(desc)}</p><div class="hero-bottom"><span>${icon('log',16)}${count} 项任务</span><span>${icon('bolt',16)}${d.mode==='off'?'0 理智':`≤ ${d.budget} 理智`}</span>${btn('作战设置','fight','tune','glass mini')}</div></div>`;
   const tasks=`<div class="card tasks">${heading('执行队列',tag(`已启用 ${count} / ${entries.length}`,'good'))}
     ${entries.map(([key,name,info,on])=>`<div class="task ${on?'':'inactive'}"><span class="task-icon ${key}">${icon(key,21)}</span><div class="grow"><b>${name}</b><p>${esc(info)}</p></div>${key==='fight'?btn('设置','fight','','link mini'):''}${switcher(key,on,name)}</div>`).join('')}
-    <div class="lower"><span>不使用理智药或源石</span>${btn('签到选项','fight','calendar','link')}</div></div>`;
+    <div class="lower">${d.mode==='off'?'<span>不使用理智药或源石</span>':btn('试算今日方案','project','plan','link')}${btn('签到选项','fight','calendar','link')}</div></div>`;
   const source=frame?`${esc(frameSource)} · ${esc(frame.observation.scene)}`:'等待读取画面';
   const connection=`<div class="card connection">${heading('游戏连接',goto('设置','settings','settings'))}
     <div class="connection-info">${frame?`<button class="thumb" data-act="showFrame"><img src="data:image/jpeg;base64,${frame.jpeg}" alt="最近识别到的游戏画面"></button>`:`<span class="device-icon">${icon(view.device.platform==='pc'?'monitor':'phone',26)}</span>`}
@@ -112,8 +112,23 @@ function fightDraft() {
   const daily={...view.profile.daily,mode:f.mode.value,stage:f.stage.value,allowed:$$('[name=allowed]:checked',form).map(x=>x.value),maxRuns:amount(form,'maxRuns'),budget:amount(form,'budget'),allOpen:f.allOpen.checked,award:f.award.checked,signIn:f.signIn.checked};
   return {...view.profile,daily};
 }
+async function project() {
+  const result=await call('project');
+  const rows=result.stages.map(row=>{
+    const products=Object.entries(row.averageDrops).sort((a,b)=>b[1]-a[1]);
+    return `<div class="line">${icon('fight')}<div class="grow"><b>${esc(row.code)} × ${row.runs} 局</b>
+      <p>${products.map(([id,n])=>`${esc(itemName(id))} × ${n<.01?'&lt;0.01':num(+n.toFixed(2))}`).join('、')||'无规划内掉落样本'}</p></div>${tag(row.spent+' 理智')}</div>`;
+  }).join('');
+  const gaps=result.remaining;
+  modal('试算今日方案',`<div class="stats projection">${[['预计局数',result.runs],['预计消耗',result.spent],['剩余预算',view.profile.daily.budget-result.spent],['剩余缺口',gaps.length+' 种']].map(([title,n])=>`<div><span>${title}</span><b>${n}</b></div>`).join('')}</div>
+    <div class="section-label">各关预计总掉落 ${tag('仅试算，不操作游戏','good')}</div>
+    ${rows}<div class="callout">${icon('info')}${esc(result.reason)}</div>
+    ${gaps.length?`<div class="section-label">预计还需</div><div class="review-grid">${gaps.map(m=>`<div>${esc(itemName(m.id))}<b>${num(m.gap)}</b></div>`).join('')}</div>`:''}
+    <p class="hint">按常规排期、已选关卡和本次预算推演，假定当前理智足够。历史平均掉落按关卡汇总，累计满一件才计入仓库。实际托管只会根据三星结算更新库存和下一局。</p>`,
+    btn('调整作战','fight','tune')+btn('完成','close','','primary'),'wide');
+}
 Object.assign(actionsMap,{
-  fight,saveFight:()=>save(fightDraft(),'作战设置已保存'),
+  fight,project,saveFight:()=>save(fightDraft(),'作战设置已保存'),
   toggle:key=>{
     const p=structuredClone(view.profile),d=p.daily;
     if(key==='fight'){

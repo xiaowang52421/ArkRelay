@@ -6,6 +6,8 @@ public sealed record StageChoice(string Code, int Ap, string Item, double Rate, 
     long ExpectedRuns, double Benefit, bool Open, bool Allowed, bool Affordable);
 public sealed record Plan(Dictionary<string, long> Costs, CostLine[] Missing, Craft[] Crafts,
     StageChoice[] Choices, string? Next, string Reason, int Weekday, long? EstimatedAp);
+public sealed record ProjectedStage(string Code, int Runs, int Spent, Dictionary<string, double> AverageDrops);
+public sealed record Projection(ProjectedStage[] Stages, int Runs, int Spent, string Reason, CostLine[] Remaining);
 
 public sealed class Planner
 {
@@ -203,6 +205,37 @@ public sealed class Planner
         else reason = "剩余预算不足一局。";
         return new(costs, missing.ToArray(), crafts.ToArray(), ranked, next, reason, day,
             missing.Any(m => m.ExpectedAp is null) ? null : (long)Math.Ceiling(missing.Sum(m => m.ExpectedAp!.Value)));
+    }
+
+    public Projection Project(Profile profile, DateTimeOffset now)
+    {
+        // Fractional average drops carry over between runs and stages. Only
+        // full units can satisfy a recipe, just as with a real settlement.
+        var stock = new Dictionary<string, int>(profile.Stock);
+        var bank = new Dictionary<string, double>();
+        var counts = new Dictionary<string, int>();
+        var draft = profile with { Stock = stock };
+        int spent = 0, runs = 0;
+        Plan plan = Build(draft, now);
+        while (plan.Next is { } code)
+        {
+            foreach (var (item, rate) in _yields[code])
+            {
+                if (item == Catalog.Xp) continue; // Already represented by the four record items.
+                double total = bank.GetValueOrDefault(item) + rate;
+                int units = (int)Math.Floor(total + 1e-9);
+                bank[item] = total - units;
+                stock[item] = stock.GetValueOrDefault(item) + units;
+            }
+            counts[code] = counts.GetValueOrDefault(code) + 1;
+            spent += _stages[code].Ap;
+            runs++;
+            plan = Build(draft, now, spent, runs);
+        }
+        var stages = counts.Select(pair => new ProjectedStage(pair.Key, pair.Value, _stages[pair.Key].Ap * pair.Value,
+            _yields[pair.Key].Where(x => x.Key != Catalog.Xp)
+                .ToDictionary(x => x.Key, x => x.Value * pair.Value))).ToArray();
+        return new(stages, runs, spent, plan.Reason, plan.Missing);
     }
 
     // Tiny incidental drops should not turn into a recommendation to farm
