@@ -151,10 +151,44 @@ async function project() {
     ${rows}<div class="callout">${icon('info')}${esc(result.reason)}</div>
     ${gaps.length?`<div class="section-label">预计还需</div><div class="review-grid">${gaps.map(m=>`<div>${esc(itemName(m.id))}<b>${num(m.gap)}</b></div>`).join('')}</div>`:''}
     <p class="hint">按常规排期、已选关卡和本次预算推演，假定当前理智足够。历史平均掉落按关卡汇总，累计满一件才计入仓库。实际托管只会根据三星结算更新库存和下一局。</p>`,
-    btn('调整作战','fight','tune')+btn('完成','close','','primary'),'wide');
+    btn('未来七天','week','calendar','soft')+btn('调整作战','fight','tune')+btn('完成','close','','primary'),'wide');
+}
+async function week(){
+  const opened=$('#dialogForm');
+  const days=await call('week');
+  if(!opened.isConnected||!$('#modal').open)return;
+  const runs=days.reduce((v,d)=>v+d.plan.runs,0);
+  const spent=days.reduce((v,d)=>v+d.plan.spent,0);
+  const end=days.at(-1).plan.remaining;
+  const date=d=>d.date.slice(5).replace('-','/');
+  const complete=days.find(d=>!d.plan.remaining.length);
+  const entries=days.map((d,i)=>{
+    const p=d.plan;
+    const stages=p.stages.map(s=>`${esc(s.code)} × ${s.runs}`).join('　');
+    const before=i?days[i-1].plan.remaining:view.plan.missing;
+    const after=new Map(p.remaining.map(m=>[m.id,m.gap]));
+    const changes=before.filter(m=>m.gap>(after.get(m.id)||0)).map(m=>
+      esc(itemName(m.id))+' 缺 '+num(m.gap)+' → '+num(after.get(m.id)||0));
+    const added=p.remaining.filter(m=>!before.some(old=>old.id===m.id));
+    if(added.length)changes.unshift('配方重算后需 '+added.map(m=>esc(itemName(m.id))).join('、'));
+    const result=changes.length?changes.slice(0,2).join('　'):esc(p.reason);
+    return `<div class="line day"><div><b>${date(d)}</b><small>${i?'周'+weekdays[d.weekday-1]:'今天'}</small></div>
+      <div class="grow"><b>${stages||'无作战'}</b><p>${result}</p></div>
+      <div class="day-total"><b>${p.spent} 理智</b><small>${p.remaining.length?'还差 '+p.remaining.length+' 种':'无材料缺口'}</small></div></div>`;
+  }).join('');
+  const stats=[['七天预计局数',runs],['总消耗',spent+' 理智'],['安排作战',days.filter(d=>d.plan.runs).length+' 天'],['七天后还差',end.length+' 种']];
+  const summary=complete&&Object.keys(view.plan.costs).length?`按平均掉落，预计 ${date(complete)} 备齐材料。请按计划手动加工和培养。`:
+    '按每天执行一次当前方案推算。预算与次数每天重置，未用预算不结转。';
+  modal('未来七天',`<div class="stats projection">${stats.map(([label,n])=>`<div><span>${label}</span><b>${n}</b></div>`).join('')}</div>
+    <div class="callout">${icon('calendar')}<span>${summary}</span></div>
+    <div class="section-label">按国服 04:00 换日 ${tag('只做预测，不会定时运行','good')}</div>
+    <div class="week">${entries}</div>
+    ${end.length?`<div class="section-label">七天后预计还需</div><div class="review-grid">${end.map(m=>`<div>${esc(itemName(m.id))}<b>${num(m.gap)}</b></div>`).join('')}</div>`:''}
+    <p class="hint">每天沿用 ${view.profile.daily.budget} 理智、最多 ${view.profile.daily.maxRuns} 局的设置，假定理智充足。每日列出部分缺口变化。根据预计库存重新比较合成与直刷后，所缺材料种类有时会增加。未计入未来活动、基建产出、手动消耗或额外奖励。</p>`,
+    btn('今日试算','project','back')+btn('调整作战','fight','tune')+btn('完成','close','','primary'),'wide');
 }
 Object.assign(actionsMap,{
-  fight,project,saveFight:()=>save(fightDraft(),'作战设置已保存'),
+  fight,project,week,saveFight:()=>save(fightDraft(),'作战设置已保存'),
   toggle:key=>{
     const p=structuredClone(view.profile),d=p.daily;
     if(key==='fight'){

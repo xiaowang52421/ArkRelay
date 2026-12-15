@@ -151,6 +151,8 @@ internal sealed class MainForm : Form
             case "refresh": return Snapshot();
             case "project":
                 return await Task.Run(() => _planner.Project(_profile, DateTimeOffset.Now));
+            case "week":
+                return await Task.Run(() => _planner.ProjectWeek(_profile, DateTimeOffset.Now));
             case "save":
                 var profile = Json.Read<Profile>(request.Data.GetRawText());
                 _files.SaveProfile(profile, _data);

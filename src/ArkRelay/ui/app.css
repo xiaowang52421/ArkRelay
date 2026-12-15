@@ -151,6 +151,9 @@ svg.icon{flex:none;vertical-align:middle}
 .stats span,.odds-list span{display:block;font-size:13px;color:var(--muted)}
 .stats b{display:block;font-size:clamp(18px,1.8vw,26px);margin-top:3px;overflow-wrap:anywhere}
 .projection{background:#f4f8f9;margin-bottom:20px}
+.day>div:first-child{min-width:65px;color:var(--teal)}
+.day small{display:block;color:var(--muted);margin-top:3px}
+.day-total{text-align:right;white-space:nowrap}
 .table-wrap{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:13px;text-align:left;white-space:nowrap}
 th{color:#587380;background:#f4f7f9;font-weight:550;font-size:12px}

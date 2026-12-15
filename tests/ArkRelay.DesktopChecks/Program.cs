@@ -164,6 +164,10 @@ internal static class Program
         await Click("[data-act=project]", "$('.projection') && $('#modal').innerText.includes('1-7')");
         await Wait("view.profile.stock['30012']===3");
         await Capture("projection");
+        await Click("[data-act=week]", "$('.week') && $$('.week .day').length===7");
+        await Wait("$('.week .day').innerText.includes('1-7') && $('.week .day').innerText.includes('固源岩 缺') && view.profile.stock['30012']===3");
+        await Capture("week");
+        await Click("[data-act=project].btn:not(.link)", "$('#modal').innerText.includes('试算今日方案')");
         await Click("#modal .close", "!$('#modal').open");
         await Page("pulls");
         await Action("""

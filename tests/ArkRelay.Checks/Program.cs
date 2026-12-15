@@ -104,6 +104,19 @@ Check("project switches stage after covering a gap", planner.Project(pairPlan, n
     { Stages.Length: 2, Runs: 3, Spent: 48, Remaining.Length: 0 });
 Check("project respects the weekday", planner.Project(pairPlan, now.AddDays(-1)) is
     { Stages.Length: 1, Runs: 2, Spent: 12, Remaining.Length: 1 });
+var week = planner.ProjectWeek(pairPlan, now.AddDays(-1));
+Check("week uses CN game dates", week.Length == 7 && week[0].Date == new DateOnly(2026,12,14) && week[6].Weekday == 7);
+Check("farm available material then wait for open day",
+    week[0].Plan.Stages.Single().Code == "1-7" && week[1].Plan.Stages.Single().Code == "CE-6");
+Check("stop when all needs are covered", week[1].Plan.Remaining.Length == 0 && week.Skip(2).All(d => d.Plan.Runs == 0));
+Check("no mutation across week", pairPlan.Stock.Count == 0);
+var onePerDay = walkthrough with { Daily = walkthrough.Daily with { Budget = 6 } };
+var trickle = planner.ProjectWeek(onePerDay, now);
+Check("weekly budgets reset, fractional items accumulate", trickle.All(d => d.Plan.Spent == 6)
+    && trickle.Last().Plan.Remaining.Single() is { Id: Rock, Gap: 1 } && walkthrough.Stock[Rock] == 3);
+var expired = planner.ProjectWeek(new() { Daily = new() { Mode = "fixed", Stage = "CE-6",
+    AllOpenOn = GameData.GameDate(now.AddDays(-1)), MaxRuns = 1 } }, now.AddDays(-1));
+Check("all-open confirmation only on first day", expired[0].Plan.Runs == 1 && expired[1].Plan.Runs == 1 && expired[2].Plan.Runs == 0);
 Check("insufficient budget", planner.Build(planProfile, now, spent: 25).Next == null);
 Check("run limit", planner.Build(planProfile, now, runs: 5).Next == null);
 Check("unverified stock", planner.Build(planProfile with { StockConfirmed = false }, now).Next == null);

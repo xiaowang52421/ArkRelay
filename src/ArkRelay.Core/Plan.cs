@@ -8,6 +8,7 @@ public sealed record Plan(Dictionary<string, long> Costs, CostLine[] Missing, Cr
     StageChoice[] Choices, string? Next, string Reason, int Weekday, long? EstimatedAp);
 public sealed record ProjectedStage(string Code, int Runs, int Spent, Dictionary<string, double> AverageDrops);
 public sealed record Projection(ProjectedStage[] Stages, int Runs, int Spent, string Reason, CostLine[] Remaining);
+public sealed record ProjectedDay(DateOnly Date, int Weekday, Projection Plan);
 
 public sealed class Planner
 {
@@ -208,14 +209,27 @@ public sealed class Planner
             missing.Any(m => m.ExpectedAp is null) ? null : (long)Math.Ceiling(missing.Sum(m => m.ExpectedAp!.Value)));
     }
 
-    public Projection Project(Profile profile, DateTimeOffset now)
+    public Projection Project(Profile profile, DateTimeOffset now) =>
+        Simulate(profile with { Stock = new(profile.Stock) }, now, []);
+
+    public ProjectedDay[] ProjectWeek(Profile profile, DateTimeOffset now)
     {
-        // Fractional average drops carry over between runs and stages. Only
+        var draft = profile with { Stock = new(profile.Stock) };
+        var fractions = new Dictionary<string, double>();
+        var days = new ProjectedDay[7];
+        for (int offset = 0; offset < days.Length; offset++)
+        {
+            var date = now.AddDays(offset);
+            days[offset] = new(GameData.GameDate(date), GameData.Weekday(date), Simulate(draft, date, fractions));
+        }
+        return days;
+    }
+
+    private Projection Simulate(Profile draft, DateTimeOffset now, Dictionary<string, double> bank)
+    {
+        // Fractional average drops carry over between runs and days. Only
         // full units can satisfy a recipe, just as with a real settlement.
-        var stock = new Dictionary<string, int>(profile.Stock);
-        var bank = new Dictionary<string, double>();
         var counts = new Dictionary<string, int>();
-        var draft = profile with { Stock = stock };
         int spent = 0, runs = 0;
         Plan plan = Build(draft, now);
         while (plan.Next is { } code)
@@ -226,7 +240,7 @@ public sealed class Planner
                 double total = bank.GetValueOrDefault(item) + rate;
                 int units = (int)Math.Floor(total + 1e-9);
                 bank[item] = total - units;
-                stock[item] = stock.GetValueOrDefault(item) + units;
+                draft.Stock[item] = draft.Stock.GetValueOrDefault(item) + units;
             }
             counts[code] = counts.GetValueOrDefault(code) + 1;
             spent += _stages[code].Ap;
