@@ -22,8 +22,12 @@ internal sealed class ScreenText : IDisposable
 
     public ScreenText()
     {
+        // Windows can resolve another onnxruntime.dll from the system if
+        // the distributed copy is missing. It can expose a different ABI.
+        if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "onnxruntime.dll")))
+            throw new FileNotFoundException("缺少 onnxruntime.dll。请完整解压舟策发行包，保留程序旁的运行库。");
         try { OrtEnv.Instance().DisableTelemetryEvents(); }
-        catch (Exception e) when (e.GetBaseException() is DllNotFoundException)
+        catch (Exception e) when (e.GetBaseException() is DllNotFoundException or EntryPointNotFoundException)
         {
             throw new InvalidOperationException("无法加载本地识别组件。请完整解压舟策，并安装 Microsoft Visual C++ x64 运行库。", e);
         }
