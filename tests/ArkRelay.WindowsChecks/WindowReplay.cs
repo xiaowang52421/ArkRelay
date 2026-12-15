@@ -133,6 +133,16 @@ internal static class WindowReplay
                     throw new InvalidDataException("Offline scan must never use a device or save unconfirmed results.");
                 CheckScan(result.Single(x => x.Kind == "scan").Scan!);
                 Console.WriteLine("Verified a five-image offline import without profile changes.");
+                foreach (var (name, text) in new[] { ("result", "固源岩 ×1"), ("ce-result", "龙门币 ×10000") })
+                {
+                    var preview = request with { Mode = "preview", Files = [Path.Combine(directory, name + ".png")] };
+                    var read = Worker(executable, files, preview, timeout.Token).GetAwaiter().GetResult();
+                    var report = read.Single(n => n.Kind == "frame").Frame!.Observation;
+                    if (read.Last().Kind != "done" || report.Ready || !report.Hint.Contains(text) ||
+                        read.Any(n => n.Kind is "settled" or "step" or "scan") || File.Exists(files.Account))
+                        throw new InvalidDataException("Settlement preview failed: " + report.Hint);
+                }
+                Console.WriteLine("Verified two read-only reward inspections.");
             }
             finally { home.Delete(true); }
             return;

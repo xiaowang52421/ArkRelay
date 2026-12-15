@@ -18,7 +18,7 @@ function settingsPage() {
     <div class="inline">${btn('保存连接','saveDevice','check','primary')}${btn('保存并识别','run','scan','','preview')}</div>
   </form><div class="stack">
     <div class="card">${heading('本地识别',tag('已内置','good'),`舟策 ${esc(version)} · Windows x64`)}
-      <p>无需连接游戏，也可以用截图更新档案。请选择同一账号的干员列表和仓库原图，支持多张。合并前可以核对每项变化。也可以检查关卡详情截图，查看理智、代理开关及与今日计划的匹配情况。</p>
+      <p>用同一账号的干员列表和仓库原图更新档案，支持多张，核对后再合并。检查单张关卡截图可查看理智、代理状态和计划是否匹配。检查三星结算截图可查看掉落，不会写入库存。</p>
       <div class="inline">${btn('从截图读档','run','image','primary','images')}${btn('检查单张画面','run','scan','','image')}</div></div>
     <div class="card">${heading('档案管理',tag('仅存本机'))}<p>导出包含养成、库存和托管设置，不含连接信息、截图与执行记录。</p><div class="inline">${btn('导出档案','export','down')}${btn('导入档案','import','up','','profile')}</div></div>
     </div></div>

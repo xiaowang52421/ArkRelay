@@ -238,8 +238,7 @@ internal sealed class Run(GameData data, LocalFiles files, Action<Notice> send, 
 
         session.Finish(step, drop);
         files.SaveProfile(session.Profile, data);
-        string list = string.Join("、", drop.Items.Select(x => $"{data.Catalog.Name(x.Key)} ×{x.Value}"));
-        send(new("settled", $"{code} 三星 · {list}", "Fight", Drop: drop, Runs: session.Runs, Spent: session.Spent));
+        send(new("settled", battle.Summary(drop), "Fight", Drop: drop, Runs: session.Runs, Spent: session.Spent));
         play.Tap(new(661, 441));
         play.Wait(s => s.Page is Page.Stage or Page.Map or Page.Home or Page.Terminal, "退出结算", 30);
         return true;

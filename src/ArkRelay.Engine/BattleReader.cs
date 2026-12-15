@@ -67,7 +67,8 @@ internal sealed class BattleReader(GameData data, ScreenText text, ItemIndex ite
     {
         if (screen.Page != Page.Result || screen.Code != requested || !Stars(screen.Pixels, true))
             throw new InvalidDataException($"仅接受 {requested} 单局三星结算，当前为“{screen.Title}”。");
-        var stage = data.Stages[requested];
+        if (!data.Stages.TryGetValue(requested, out var stage))
+            throw new InvalidDataException($"{requested} 不在当前关卡表中，无法核对奖励。");
         var tiles = items.Rewards(screen.Pixels).ToArray();
         var money = Array.FindIndex(tiles, t => t.Id == Catalog.Lmd && t.Certain);
         var label = screen.Contains("龙门币", 25, 625, 363, 681);
@@ -105,4 +106,7 @@ internal sealed class BattleReader(GameData data, ScreenText text, ItemIndex ite
         stage.VerifyDrops(amounts, data.Catalog);
         return new(requested, amounts);
     }
+
+    public string Summary(Settlement drop) => $"{drop.Stage} 三星 · " +
+        string.Join("、", drop.Items.Select(x => $"{data.Catalog.Name(x.Key)} ×{x.Value}"));
 }

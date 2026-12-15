@@ -20,9 +20,18 @@ internal sealed record Frame(Observation Observation, string Jpeg)
     public static Frame Inspect(Bitmap image, GameScreen screen, BattleReader battle, string? next)
     {
         var frame = Preview(image, screen);
-        if (screen.Page != Page.Stage) return frame;
         Frame Report(bool ready, string hint) =>
             frame with { Observation = frame.Observation with { Ready = ready, Hint = hint } };
+        if (screen.Page == Page.Result)
+        {
+            try
+            {
+                var drop = battle.ReadResult(screen, screen.Code!);
+                return Report(false, battle.Summary(drop) + "。单张预览不会写入库存。");
+            }
+            catch (InvalidDataException error) { return Report(false, error.Message); }
+        }
+        if (screen.Page != Page.Stage) return frame;
         Entry entry;
         try { entry = battle.Check(screen, screen.Code!); }
         catch (InvalidDataException error) { return Report(false, error.Message); }
