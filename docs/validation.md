@@ -1,70 +1,103 @@
-# 验证范围与开发说明
+# 独立版验证与开发
 
 [返回使用说明](../README.md)
 
-## 首版验证范围
+## 如何看这版的测试结果
 
-| 项目 | 本地检验内容 | 尚需玩家环境验证 |
-| --- | --- | --- |
-| 规划 | 441 名干员的满练度费用和达标后零费用，精英化、技能、专精、模组、经验、库存共用、合成、跨日排期、预算与按掉落换关。含寻访概率边界和非法输入，共 964 项检查。 | 上游数据更新、活动特殊收益和个人额外奖励。 |
-| 窗口 | 实际加载 WebView2，操作八个页面，覆盖建档、目标、仓库、试算、寻访、离页提醒及写盘。检查 1272 × 720 和 846 × 515 两种界面尺寸。 | 其他桌面缩放、输入法与多显示器。 |
-| 引擎 | 导入官方 ZIP 并校验，拒绝错误文件。使用真实 MaaCore 加载资源，接受 314 个作战和 7 个非作战配置。拒绝空白图、竖图和比例异常图。 | 接受参数不能证明所有关卡都能导航并打完。 |
-| PC 窗口回放 | 在自建窗口中显示一张[公开问题中的国服主页截图](https://github.com/MaaAssistantArknights/MaaAssistantArknights/issues/19206)，捕获 1280 × 720 画面并定位 7 处标志。连续通过两次主页核验。分别启动基建、访问、领奖、终端、干员、仓库入口，在首次按下时中止，核对位置。 | 不包含真实游戏进程、页面跳转、领奖结果或实战。回放图片及测试日志不随仓库和发行包提供。 |
-| Android | 隔离的 Android-x86 9 测试系统经 ADB 连接。首次开机时出现截图超时、系统窗口服务重启。恢复后，应用层拒绝了非游戏前台，独立调用 MaaCore 成功获取 1280 × 720 系统提示画面，判定不可执行。另有官服与 B 服包名测试。 | 在个人模拟器和 USB 手机实测完整流程。 |
-| 分发 | 在隔离目录安装、覆盖安装、卸载、校验便携文件，保留用户数据。独立程序使用回放窗口执行只读预览。 | 不同 Windows 版本、运行库缺失与企业策略。 |
+以下结果来自 Windows x64。**没有使用登录账号实战**。测试窗口能验证画面识别、按钮定位、停止条件和写盘。游戏进程是否接受消息、不同版本的 UI、代理记录、活动弹窗和网络变化还需在实际环境核对。
 
-## 本地构建
+| 范围 | 已完成的检查 |
+| --- | --- |
+| 养成与调度 | 1,289 项检查，涵盖 441 名干员的养成费用、目标达成后的零缺口、共享库存、配方、开放日、七天排期、预算和寻访概率。314 个关卡逐一核验掉落数据和分组。 |
+| 桌面 | 在真实 WebView2 操作八个页面，检查建档、练度、目标、库存、试算、寻访、未保存提醒和持久化。桌面内容区使用 1272 × 720 和 846 × 515 两种尺寸。 |
+| 识别 | 51 张公开游戏画面按预期分类，包括无法识别和画幅不符的样例。103 个物品分别在两种尺寸和偏移下检验，共 206 次。两张 1-7 与一张 CE-6 单局三星结算核对了物品和数量。这些样例参与过调试，不能用来估计真实准确率。 |
+| Windows 输入 | 使用真实窗口捕获、离线 OCR 和窗口消息，在 1600 × 900 测试窗口核对缩放、点击、按住拖动和取消。在 1280 × 720 窗口中运行发行程序的任务进程，按下面的七组场景核对结果。测试关闭鼠标对齐。 |
+| Android | 验证前台包名，包括官服、B 服、错误渠道和系统窗口。 |
+| 安装与升级 | 在隔离目录核对安装文件、快捷方式、覆盖安装、被占用程序的保护、卸载及 `UserData` 保留。确认 0.1 便携包可直接升级，旧设置、档案和记录保持原样。分别移去本地运行库、模型时，识别进程报告缺失文件。 |
 
-使用 Windows x64、.NET 10 SDK、PowerShell 7.2+ 与 WebView2 Runtime。首次还原需要访问 NuGet。运行界面和回放检查需要交互式 Windows 桌面。无需登录游戏。
+### 七组场景
+
+| 名称 | 执行和断言 |
+| --- | --- |
+| `daily` | 主界面出发，收取基建产物、访问好友、通过上一次作战进入 1-7，开启代理，打完一局后补齐固源岩，领取日常、检查周常，返回主界面。共 22 次操作，消耗 6 点预算。 |
+| `fixed` | 终端打开主题曲，滑动选章，从地图进入 1-7。设最多 4 局，理智预算 12。两局结算分别读到 2 份、1 份基础作战记录，合计 3 份，预算用完即停。 |
+| `supplies` | 从资源收集打开 CE-6，目标 9,200 龙门币，读到单局 10,000 后停止。 |
+| `scan` | 自首页进入干员与仓库，翻页、识别末端、校验部分干员和物品数量，档案保持原状。 |
+| `imports` | 无设备连接时读取五张本地截图，返回待复核清单。再用两张结算截图检查只读预览，均未自动写入档案。 |
+| `short` | 1-7 剩余 2 点理智，未发送任何操作。 |
+| `stop` | 编队确认后出现连接错误，停止操作，档案维持待核对状态。 |
+
+回放混用公开截图与测试程序绘制的文字和几何控件。关卡详情开关、部分章节与资源菜单、基建待办、周常和异常提示使用测试控件。每一步都运行正式的截图、识字、判断和输入代码。窗口仅在接收到预期位置的操作后切换画面。回放不模拟真实战斗时长。截图来自不同账号，只用于离线测试。
+
+## 从源码构建
+
+需要 Windows x64、.NET 10 SDK、PowerShell 7.2+、WebView2 Runtime、Microsoft Visual C++ x64 运行库和可显示简体中文的 Windows 桌面。首次还原访问 NuGet。首次构建还从 PyPI 下载固定版本的 RapidOCR 包，并校验压缩包和两个模型的 SHA-256。缓存位于 `.local/ppocr-v4`，发布时只带所需的两个模型。编译与运行均不需要 MAA 或 Python。
+
+关闭同名游戏窗口后在仓库根目录执行以下命令。测试使用单独的临时档案和测试窗口，不会连接账号。
 
 ```powershell
 .\tools\verify.ps1
 dotnet run --project .\src\ArkRelay -c Release
 ```
 
-验证脚本会先构建整个解决方案，随后执行 `ArkRelay.Checks` 和 `ArkRelay.DesktopChecks`。桌面检查使用临时档案，退出后移除。单独运行跨平台核心检查可用 `dotnet run -c Release --project tests/ArkRelay.Checks`。
+`verify.ps1` 构建解决方案，依次运行核心、桌面和 Windows 识别检查，并启动应用子进程完成实时预览及本地单张截图检查。`-Screenshots` 可指定桌面检查的截图输出目录。只跑纯规划测试可用 `dotnet run -c Release --project tests/ArkRelay.Checks`。
 
-### 选择性验证原生引擎
+### 复现可选的截图回放
 
-将 [MAA Windows x64 原版压缩包](https://github.com/MaaAssistantArknights/MaaAssistantArknights/releases/tag/v6.23.4) 保存在测试目录，下面的 `--install` 命令要求目标引擎目录尚不存在。需要自行提供一张没有弹窗的国服默认主题主页原图。只测试引擎加载时可以省去 `-HomeImage` 和 `-PackageExe`。
+额外的 `-ReplayFrames` 要求本地准备一套图片。下表为本次使用的公开问题和文件名。链接仅供追溯，没有引入该项目的代码或模板。保存原始图像，保持画幅、分辨率和内容不变。请勿将截图、设备、日志或档案提交到仓库。
+
+| 场景 | 文件与来源 |
+| --- | --- |
+| 主界面、基建、退出确认 | [home.png](https://github.com/MaaAssistantArknights/MaaAssistantArknights/issues/19206)、[base.png](https://github.com/MaaAssistantArknights/MaaAssistantArknights/issues/11758)、[leave.png](https://github.com/MaaAssistantArknights/MaaAssistantArknights/issues/11463) |
+| 好友列表、访问上限 | [friends.png](https://github.com/MaaAssistantArknights/MaaAssistantArknights/issues/19494)、[limit.png](https://github.com/MaaAssistantArknights/MaaAssistantArknights/issues/14357) |
+| 上一关为 1-7、其他终端、第三章、货物运送地图 | [terminal.png](https://github.com/MaaAssistantArknights/MaaAssistantArknights/issues/15956)、[other.png](https://github.com/MaaAssistantArknights/MaaAssistantArknights/issues/19183)、[chapter.png](https://github.com/MaaAssistantArknights/MaaAssistantArknights/issues/2226)、[ce-map.png](https://github.com/MaaAssistantArknights/MaaAssistantArknights/issues/3565) |
+| 编队、两张 1-7 结算、CE-6 结算 | [team.png](https://github.com/MaaAssistantArknights/MaaAssistantArknights/issues/4022)、[result.png 与 result2.png](https://github.com/MaaAssistantArknights/MaaAssistantArknights/issues/3049)、[ce-result.png](https://github.com/MaaAssistantArknights/MaaAssistantArknights/issues/2747) |
+| 任务、获得物资 | [tasks.png](https://github.com/MaaAssistantArknights/MaaAssistantArknights/issues/14838)、[received.png](https://github.com/MaaAssistantArknights/MaaAssistantArknights/issues/14403) |
+| 干员列表 | [roster.png](https://github.com/MaaAssistantArknights/MaaAssistantArknights/issues/18816)、[roster2.png](https://github.com/MaaAssistantArknights/MaaAssistantArknights/issues/16453) |
+| 仓库全部、养成材料 | [depot.png](https://github.com/MaaAssistantArknights/MaaAssistantArknights/issues/18041)、[stock.png](https://github.com/MaaAssistantArknights/MaaAssistantArknights/issues/10705)、[stock2.png](https://github.com/MaaAssistantArknights/MaaAssistantArknights/issues/17292) |
 
 ```powershell
 $dir = 'D:\ArkRelayTest'
-$engine = "$dir\MAA-v6.23.4"
-dotnet run -c Release --project tests/ArkRelay.WindowsChecks -- --install "$engine-win-x64.zip" "$engine"
-.\tools\verify.ps1 -Engine $engine -HomeImage "$dir\home.png" -Screenshots "$dir\shots"
+.\tools\verify.ps1 -ReplayFrames "$dir\frames" -Screenshots "$dir\shots"
 ```
 
-回放程序使用自己创建的测试窗口。带 `-PackageExe` 的只读预览还要求没有同名游戏窗口，原生库放在专用测试目录下的 `MAA-v6.23.4`。日志只保存在测试机。不要将个人截图、日志或档案加入 Git。
-
-独立的安卓检查要求**空白测试模拟器**，前台停留在安卓桌面或系统界面。它先验证应用层拒绝非游戏前台，随后单独调用原生接口截图，检查画面不会被识别成可执行主页。它不会派发游戏任务。地址限本机回环，端口按实际修改。
+也可以用自己的截图单独检查。`--corpus` 检查页面分类，`--battle` 读取关卡详情、编队或结算，`--scan` 读取干员和物品。命令在本地输出识别结果，分享前请检查隐私。
 
 ```powershell
-dotnet run -c Release --project tests/ArkRelay.WindowsChecks -- $engine --android-launcher 'D:\platform-tools\adb.exe' '127.0.0.1:16384'
+$checks = '.\tests\ArkRelay.WindowsChecks'
+dotnet run -c Release --project $checks -- --corpus "Home=$dir\frames\home.png" "Depot=$dir\frames\depot.png"
+dotnet run -c Release --project $checks -- --battle "$dir\frames\result.png" "$dir\frames\ce-result.png"
+dotnet run -c Release --project $checks -- --scan "$dir\frames\roster.png" "$dir\frames\stock.png"
 ```
 
-### 生成安装版和便携版
+可选的安卓检查只接受本机回环测试地址。使用空白模拟器，设置为 1280 × 720 横屏并停留在系统桌面。该检查先验证正式入口拒绝非游戏前台，再用设备截图接口读取一次，确认系统画面没有被识别为游戏入口。不会派发触控。
 
-使用 [NSIS 3.13](https://nsis.sourceforge.io/Download) 构建中文安装程序。省略 `-MakeNsis` 则仅构建 ZIP。输出目录必须是新目录，脚本会复用版本号，附加第三方许可并生成 `SHA256SUMS.txt`。
+```powershell
+dotnet run -c Release --project .\tests\ArkRelay.WindowsChecks -- --android-launcher 'D:\platform-tools\adb.exe' '127.0.0.1:16384'
+```
+
+## 打包和验收
+
+使用 [NSIS 3.13](https://nsis.sourceforge.io/Download) 构建中文安装程序。省略 `-MakeNsis` 则只生成 ZIP。输出目录需为新目录。脚本校验模型摘要、运行库、许可文件和打包清单，同时生成 `SHA256SUMS.txt`。使用 `-PackageExe` 可让测试直接调起发布程序的工作进程。
 
 ```powershell
 $out = 'D:\ArkRelayTest\publish'
 .\tools\package.ps1 -OutputDirectory $out -MakeNsis 'D:\nsis-3.13\makensis.exe'
-.\tools\verify.ps1 -Engine $engine -HomeImage "$dir\home.png" -PackageExe "$out\ArkRelay\ArkRelay.exe"
+.\tools\verify.ps1 -PackageExe "$out\ArkRelay\ArkRelay.exe"
 Get-FileHash -Algorithm SHA256 -Path "$out\*.zip","$out\*-setup.exe"
 ```
 
-## 数据与决策过程
+## 规划和识别约定
 
-- 运行时读取仓库中的[国服快照](../data/README.md)。使用 Python 3.11+ 运行 `python tools/catalog.py --refresh` 可下载最新输入并重建快照，缓存位于 `.local/cn`。上游会变化，提交更新前请检查 `data/sources.json`、数据差异和规划用例。
-- `ArkRelay.Core` 汇总所有培养目标及额外备料，按配方依赖顺序扣除库存。比较合成与直刷时考虑现有原料、加工费与单件理智成本。不估算副产品。部分经验、零散升级扣费和按材料分别相加的总理智均为估计。
-- 按全部关卡估计材料成本，再在允许范围、开放日与本次预算内选关。平均不足 0.03 件/局的零星掉落不单独驱动作战。候选关卡的单件成本不得高于该材料全局最低估计的 1.6 倍。经验只主动推荐 LS 关。多项收益按每一项的实际缺口截断后相加。这是逐局决策，无法保证整条路线全局最优。
-- `ArkRelay.Engine` 用多个局部特征判断画面，执行前要求连续两帧通过并由 MaaCore 再核对主页。识别位置用于验证，操作由 MaaCore 的任务完成。活动签到范围受版本资源限制，出现未知弹窗应手动处理。
-- 每局前先撤销已核对状态。仅在确认单局、理智成本、关卡、三星和掉落后写入本地库存，并重新规划。日常领取、基建产物及手动消费不会全部自动入账。库存有变化时请重新扫描。引擎运行在独立子进程中，父进程可请求停止，长时间失去响应时结束子进程。
-- 寻访使用动态规划，逐抽追踪尚未获得目标时的六星垫抽分布。曲线显示前 300 抽，预算概率最多测算 600 抽。参考[寻访规则](https://prts.wiki/w/寻访规则)及游戏内对应卡池公告。
+- 使用[国服快照](../data/README.md)。开发者可用 Python 3.11+ 运行 `python tools/catalog.py --refresh` 更新材料、费用和关卡数据，缓存位于 `.local/cn`。检查 `data/sources.json` 和数据差异后重新验证。物品集合变化时需同步数值索引。
+- 多个目标按配方依赖共享库存。合成成本考虑现有原料、加工费和单件理智，不估算副产品。部分经验、零散升级扣费和按材料相加的总理智均为估计。
+- 先用全部关卡估计成本，再在允许范围、开放日和剩余预算内逐局选择。均值不足 0.03 件的掉落不单独驱动作战。候选关卡的单位成本最多为全局最低估计的 1.6 倍。经验只主动推荐 LS 关。每种收益按实际缺口截断后相加，不保证整条路线全局最优。
+- 识别在本地子进程执行。先核对两帧入口，操作前复查画面。基建仅处理可辨识的收取、交付与信赖，访问好友最多 10 位。活动签到仅处理明确入口及可识别奖励。遇到未知确认、网络问题或超时会停止。
+- 确认编队前将库存标记为待核对。只有关卡、代理、倍率、理智、三星和两次结算识别都符合要求，才记录这一局。基建、任务、签到和手动消费不会自动计入材料账。遇到不认识的活动物品、家具或数量不符时，手动核对后再继续。
+- 寻访按逐抽动态规划计算，曲线展示前 300 抽，预算最多测算 600 抽。参考[寻访规则](https://prts.wiki/w/寻访规则)及对应卡池公告。
 
-## 登录账号后的首次核验
+### 首次使用自己的账号
 
-先检查「识别画面」，确认渠道与账号正确。单独扫描仓库并对照几种常用材料，再确认是否合并。执行日常时可分开测试基建、访问和领奖。第一次使用作战建议选择已有稳定代理的 `1-7`，设上限 1 局、预算 6 理智。对照游戏记录、库存增量和剩余理智后，再提高上限。
+先点「识别画面」，确认渠道与账号。单独扫描仓库并抽查常用材料。基建、访问、领奖可分开运行。首次作战建议选择可靠的 1-7 代理，倍率 ×1，设上限 1 局、预算 6 理智。在关卡详情页再次点「识别画面」，核对计划和消耗，再开始托管。
 
-遇到异常请记录游戏渠道、分辨率、引擎版本、任务名称和停止提示。反馈时遮挡昵称、UID、设备序列号、用户名、本地路径及任何登录信息。
+如要反馈问题，请提供舟策版本、游戏渠道、分辨率、任务名称和停止提示。遮挡昵称、UID、设备序列号、用户名、文件路径和任何登录信息。
