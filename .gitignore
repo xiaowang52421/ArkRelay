@@ -6,6 +6,10 @@ obj/
 *.suo
 artifacts/
 .local/
+UserData/
+MAA-*/
+MaaLogs/
+*.bak
 node_modules/
 *.log
 __pycache__/

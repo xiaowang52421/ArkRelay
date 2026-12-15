@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ArkRelay.Core/ArkRelay.Core.csproj" />
+    <Project Path="src/ArkRelay.Engine/ArkRelay.Engine.csproj" />
+    <Project Path="src/ArkRelay/ArkRelay.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ArkRelay.Checks/ArkRelay.Checks.csproj" />
+    <Project Path="tests/ArkRelay.DesktopChecks/ArkRelay.DesktopChecks.csproj" />
+    <Project Path="tests/ArkRelay.WindowsChecks/ArkRelay.WindowsChecks.csproj" />
+  </Folder>
+</Solution>

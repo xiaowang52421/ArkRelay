@@ -7,5 +7,6 @@
     <ProjectReference Include="../ArkRelay.Core/ArkRelay.Core.csproj" />
     <InternalsVisibleTo Include="ArkRelay" />
     <InternalsVisibleTo Include="ArkRelay.WindowsChecks" />
+    <InternalsVisibleTo Include="ArkRelay.DesktopChecks" />
   </ItemGroup>
 </Project>
