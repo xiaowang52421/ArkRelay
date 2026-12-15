@@ -75,7 +75,7 @@ internal sealed class BattleReader(GameData data, ScreenText text, ItemIndex ite
         if (money is not (0 or 1) || label == null)
             throw new InvalidDataException("结算奖励栏不完整，未找到龙门币，请核对仓库。");
         var amounts = new Dictionary<string, int>();
-        for (int n = money; n < tiles.Length; n++)
+        for (int n = 0; n < tiles.Length; n++)
         {
             var t = tiles[n];
             if (!t.Certain || !stage.Bounds.ContainsKey(t.Id))
@@ -101,7 +101,7 @@ internal sealed class BattleReader(GameData data, ScreenText text, ItemIndex ite
             }
             amounts[t.Id] = amounts.GetValueOrDefault(t.Id) + count;
         }
-        if (tiles.Length == money + 1 && screen.In(198, 618, 1235, 690).Any(t => t.Value.Contains("掉落") || t.Value.Contains("物资")))
+        if (tiles.Length == 1 && screen.In(198, 618, 1235, 690).Any(t => t.Value.Contains("掉落") || t.Value.Contains("物资")))
             throw new InvalidDataException("结算中仍有未确认的奖励栏，请核对仓库。");
         stage.VerifyDrops(amounts, data.Catalog);
         return new(requested, amounts);

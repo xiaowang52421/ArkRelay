@@ -153,7 +153,6 @@ internal sealed class Run(GameData data, LocalFiles files, Action<Notice> send, 
             play.Tap(play.Current.Require("养成材料"));
             play.Wait(Page.Depot, "养成材料", delay: 960);
         }
-        int initial = depot ? book.StockCount : book.RosterCount;
         int limit = depot ? 16 : 66;
         for (int pageNumber = 1; pageNumber <= limit; pageNumber++)
         {
@@ -166,7 +165,7 @@ internal sealed class Run(GameData data, LocalFiles files, Action<Notice> send, 
             var area = new Rectangle(128, 143, 975, 501);
             if (Play.Difference(screen.Pixels, after.Pixels, area) < 4)
             {
-                if (count == initial)
+                if (count == 0)
                     throw new InvalidOperationException($"{step.Title}没有发现可读条目，请核对所在分页。");
                 send(new("finished", $"{step.Title} · {count} 项", step.Kind));
                 return;
@@ -199,12 +198,12 @@ internal sealed class Run(GameData data, LocalFiles files, Action<Notice> send, 
         var entry = battle.Check(play.Current, code);
         if (!entry.Enabled || entry.Cost != before.Cost || entry.Sanity < entry.Cost)
             throw new InvalidOperationException("无法确认代理指挥已开启或理智不足。");
-        if (new Planner(data).Build(session.Profile, DateTimeOffset.Now, session.Spent, session.Runs).Next != code)
-            throw new InvalidOperationException("游戏日期或计划已变化，请重新核对。");
         play.Status($"{code} · 代理 ×1 · 当前理智 {entry.Sanity} · 本局消耗 {entry.Cost}");
         play.Tap(entry.Start);
         play.Wait(Page.Team, "锁定的代理编队", 24);
         var confirm = BattleReader.ConfirmTeam(play.Current);
+        if (new Planner(data).Build(session.Profile, DateTimeOffset.Now, session.Spent, session.Runs).Next != code)
+            throw new InvalidOperationException("游戏日期或计划已变化，请重新核对。");
 
         // Persist a pending verification *before* the only action which can
         // spend sanity. Interruption cannot leave a falsely verified profile.
