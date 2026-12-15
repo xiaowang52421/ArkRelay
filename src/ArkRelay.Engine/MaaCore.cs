@@ -107,7 +107,7 @@ internal sealed class MaaCore : IDisposable
             var resolution = detail.GetProperty("details");
             int width = resolution.GetProperty("width").GetInt32();
             int height = resolution.GetProperty("height").GetInt32();
-            if (height < 720 || Math.Abs(width / (double)height - 16d / 9) > .025)
+            if (height < 720 || width * 9L != height * 16L)
                 throw new InvalidOperationException($"当前分辨率 {width} × {height}。首版需要至少 1280 × 720 的 16:9 横屏。");
         }
         return detail;

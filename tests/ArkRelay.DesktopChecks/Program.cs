@@ -166,8 +166,10 @@ internal static class Program
             $('[name=reserve]').dispatchEvent(new Event('input',{bubbles:true}));
             """, "$('#odds').innerText.includes('100 抽')");
         await Click("[data-act=savePulls]", "view.profile.pulls.reserve===20");
+        await Wait("$('.fit').innerText.includes('速射手')");
         await Capture("pulls");
         await Page("team");
+        await Wait("$('.capabilities').children.length===9");
         await Capture("squad");
         await Size(846, 515);
         foreach (string page in new[] { "today", "goals", "roster", "stock", "team", "pulls", "history", "settings" })

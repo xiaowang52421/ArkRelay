@@ -99,6 +99,7 @@ public sealed class Planner
     {
         int day = GameData.Weekday(now);
         Daily daily = profile.Daily;
+        bool allOpen = daily.AllOpenOn == GameData.GameDate(now);
         var allowed = daily.Allowed.ToHashSet();
         var costs = Costs(profile);
         var demand = new Dictionary<string, long>(costs);
@@ -170,7 +171,7 @@ public sealed class Planner
             var yields = rates[main.Id];
             long samples = stage.Yields.TryGetValue(main.Id, out var pair) ? pair[1] : 0;
             choices.Add(new(code, stage.Ap, main.Id, yields, samples, (long)Math.Ceiling(main.Gap / yields),
-                Math.Round(contributions.Sum(x => x.Score), 5), daily.AllOpen || stage.Open(day),
+                Math.Round(contributions.Sum(x => x.Score), 5), allOpen || stage.Open(day),
                 allowed.Contains(code), stage.Ap <= daily.Budget - spent));
         }
         var ranked = choices.OrderByDescending(x => x.Allowed).ThenByDescending(x => x.Open)
@@ -183,7 +184,7 @@ public sealed class Planner
         else if (daily.Mode == "fixed")
         {
             var stage = _stages[daily.Stage];
-            if (!daily.AllOpen && !stage.Open(day)) reason = $"{daily.Stage} 今天按常规排期关闭。";
+            if (!allOpen && !stage.Open(day)) reason = $"{daily.Stage} 今天按常规排期关闭。";
             else if (stage.Ap > daily.Budget - spent) reason = "剩余预算不足一局。";
             else
             {

@@ -135,7 +135,7 @@ internal sealed class Vision
         preview.Save(stream, ImageFormat.Jpeg);
         Frame Result(string scene, bool ready, string hint, Match[] markers) =>
             new(new(scene, w, h, ready, hint, markers), Convert.ToBase64String(stream.ToArray()));
-        if (Math.Abs(w / (double)h - 16d / 9) > .025 || h < 720)
+        if (w * 9L != h * 16L || h < 720)
             return Result("画幅不符", false, "请使用 16:9 横屏，至少 1280 × 720，去掉边框和导航栏。", []);
         var pixels = Gray(input, W, H);
         Match[] Matches(List<Pattern> bank) => bank.AsParallel().WithDegreeOfParallelism(Math.Min(4, Environment.ProcessorCount))

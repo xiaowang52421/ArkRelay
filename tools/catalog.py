@@ -75,8 +75,11 @@ def generate(cache: Path, target: Path, refresh: bool):
             modules.append(dict(id=equip_id, name=equip["uniEquipName"], level=equip["unlockLevel"], costs=levels))
         for expense in promotions + upgrades + [c for s in skills + modules for c in s["costs"]]:
             used.update(expense)
+        branch = equipment["subProfDict"][char["subProfessionId"]]["subProfessionName"]
+        position = {"RANGED": "远程位", "MELEE": "近战位"}[char["position"]]
         operators[key] = dict(name=char["name"], rarity=rarity, job=PROFESSION[char["profession"]],
-                              tags=char["tagList"] or [], caps=[p["maxLevel"] for p in char["phases"]],
+                              branch=branch, position=position, tags=[tag for tag in char["tagList"] or [] if tag],
+                              caps=[p["maxLevel"] for p in char["phases"]],
                               promotions=promotions, upgrades=upgrades, skills=skills, modules=modules)
     recipes = {}
     # Chip conversions in the workshop are reversible at a loss. Never consume

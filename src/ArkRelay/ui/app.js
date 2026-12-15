@@ -89,7 +89,7 @@ function fight() {
     ${search('搜索关卡编号或建议材料')}<div class="stage-list">${codes.map(code=>`<label data-name="${esc(code+' '+(preferred.get(code)||''))}"><input type="checkbox" name="allowed" value="${code}" ${d.allowed.includes(code)?'checked':''}><b>${code}</b><span>${stages[code].ap} 理智</span><small>${esc(preferred.get(code)||'')}</small></label>`).join('')}<p class="no-results" hidden>未找到受支持的关卡。</p></div>
     <p class="hint">只勾选已三星通关且开启代理的关卡。当前材料的优选关卡排在前面。</p></div>
     <div id="limits"><div class="fields">${field('本次最多局数','maxRuns',d.maxRuns,100,1)}${field('本次理智预算','budget',d.budget,999)}</div>
-    ${check('我已确认今日资源关卡全开','allOpen',d.allOpen)}</div>
+    ${check('我已确认今日资源关卡全开（国服 04:00 失效）','allOpen',d.allOpenOn===view.gameDate)}</div>
     <div class="callout" id="planPreview"></div>
     <div class="section-label">奖励选项</div><div class="inline">${check('每日与每周任务','award',d.award)}${check('限时签到活动','signIn',d.signIn)}</div>
     <p class="hint">作战逐局执行，不使用理智药或源石。活动签到仅处理当前引擎支持的活动。</p>`,cancel()+submit('保存设置','saveFight'));
@@ -109,7 +109,7 @@ function fight() {
 }
 function fightDraft() {
   const form=$('#dialogForm'),f=form.elements;
-  const daily={...view.profile.daily,mode:f.mode.value,stage:f.stage.value,allowed:$$('[name=allowed]:checked',form).map(x=>x.value),maxRuns:amount(form,'maxRuns'),budget:amount(form,'budget'),allOpen:f.allOpen.checked,award:f.award.checked,signIn:f.signIn.checked};
+  const daily={...view.profile.daily,mode:f.mode.value,stage:f.stage.value,allowed:$$('[name=allowed]:checked',form).map(x=>x.value),maxRuns:amount(form,'maxRuns'),budget:amount(form,'budget'),allOpenOn:f.allOpen.checked?view.gameDate:null,award:f.award.checked,signIn:f.signIn.checked};
   return {...view.profile,daily};
 }
 async function project() {

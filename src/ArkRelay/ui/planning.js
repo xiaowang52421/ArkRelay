@@ -6,7 +6,7 @@ function portrait(id) {
 }
 function opRow(id,detail,action='editRoster') {
   const op=catalog.operators[id];
-  return `<button type="button" class="operator" data-act="${action}" data-val="${id}" data-name="${esc(op.name+' '+op.job)}">${portrait(id)}<span class="grow"><b>${esc(op.name)}</b><small>${esc(detail)}</small></span>${icon('right',15)}</button>`;
+  return `<button type="button" class="operator" data-act="${action}" data-val="${id}" data-name="${esc([op.name,op.job,op.branch,op.position,...op.tags].join(' '))}" title="${esc([op.branch,op.position,...op.tags].join(' · '))}">${portrait(id)}<span class="grow"><b>${esc(op.name)}</b><small>${esc(detail)}</small></span>${icon('right',15)}</button>`;
 }
 function opSummary(p, op) {
   const skills=op.skills.length?[`技能 ${p.skill}`]:[];
@@ -62,7 +62,7 @@ function setupSearch(root) {
 }
 function pick(kind) {
   const isGoal=kind==='goal', ops=catalog.operators;
-  modal(isGoal?'选择养成对象':'录入干员',`${search('输入干员名或职业')}<div class="op-grid picker">${operatorIds().map(id=>opRow(id,`${ops[id].rarity}★ ${ops[id].job} · ${view.profile.roster[id]?levelText(view.profile.roster[id]):'未录入'}`,isGoal?'editGoal':'editRoster')).join('')}<p class="no-results" hidden>没有匹配的干员。</p></div>`,cancel(),'wide');
+  modal(isGoal?'选择养成对象':'录入干员',`${search('搜索干员名、职业、分支或标签')}<div class="op-grid picker">${operatorIds().map(id=>opRow(id,`${ops[id].rarity}★ ${ops[id].branch} · ${view.profile.roster[id]?levelText(view.profile.roster[id]):'未录入'}`,isGoal?'editGoal':'editRoster')).join('')}<p class="no-results" hidden>没有匹配的干员。</p></div>`,cancel(),'wide');
   setupSearch($('#modal'));$('#modal input').focus();
 }
 function editOperator(id,isGoal) {
@@ -76,7 +76,7 @@ function editOperator(id,isGoal) {
     p.elite=elite;p.skill=op.upgrades.length+1;p.xp=0;
   }
   modal(`${isGoal?'养成目标':'当前练度'} · ${op.name}`,`
-    <div class="operator-top">${portrait(id)}<div class="grow"><b>${esc(op.name)}　${op.rarity}★ ${op.job}</b><p>${esc(op.tags.filter(Boolean).join(' · '))}</p></div>${tag(isGoal?(current?`当前 ${levelText(current)}`:'未录入，按初始练度计算'):'已拥有','good')}</div>
+    <div class="operator-top">${portrait(id)}<div class="grow"><b>${esc(op.name)}　${op.rarity}★ ${op.job} · ${esc(op.branch)}</b><p>${esc([op.position,...op.tags].join(' · '))}</p></div>${tag(isGoal?(current?`当前 ${levelText(current)}`:'未录入，按初始练度计算'):'已拥有','good')}</div>
     <div class="fields three">${select('精英阶段','elite',op.caps.map((_,i)=>[i,['精零','精一','精二'][i]]),p.elite)}${field('等级','level',p.level,op.caps[p.elite],1)}${field('技能等级','skill',p.skill,op.upgrades.length+1,1)}
     ${isGoal?'':field('当前等级内经验','xp',p.xp,99999)}</div>
     ${op.skills.some(s=>s.costs.length)?`<div class="section-label">技能专精 <small>精二并达到技能 7 级后可选</small></div><div class="fields three">${op.skills.map((s,i)=>select(`${i+1} · ${s.name}`,'m'+i,Array.from({length:s.costs.length+1},(_,n)=>[n,n?'专精 '+n:'未专精']),p.mastery[i])).join('')}</div>`:''}
@@ -127,7 +127,7 @@ function material(id) {
 function rosterPage() {
   const roster=view.profile.roster,ids=operatorIds().filter(id=>id in roster);
   return `<div class="card">${heading(`已拥有 ${ids.length} 名`,btn('识别干员','run','scan','mini','roster'),'扫描可读取精英阶段与等级，技能、专精和模组需手动核对。')}
-    ${ids.length?`${search('按干员名或职业筛选')}<div class="op-grid">${ids.map(id=>opRow(id,`${catalog.operators[id].rarity}★ · ${levelText(roster[id])} · 技能 ${roster[id].skill}`)).join('')}<p class="no-results" hidden>没有匹配的干员。</p></div>`:empty('person','还没有干员记录','打开游戏主界面后扫描，或先录入几名常用干员。',btn('手动录入','pick','plus','primary','roster'))}</div>`;
+    ${ids.length?`${search('搜索干员名、职业、分支或标签')}<div class="op-grid">${ids.map(id=>opRow(id,`${catalog.operators[id].rarity}★ · ${levelText(roster[id])} · 技能 ${roster[id].skill}`)).join('')}<p class="no-results" hidden>没有匹配的干员。</p></div>`:empty('person','还没有干员记录','打开游戏主界面后扫描，或先录入几名常用干员。',btn('手动录入','pick','plus','primary','roster'))}</div>`;
 }
 function stockPage() {
   const {stock,stockConfirmed,lastDepot}=view.profile;
@@ -145,7 +145,11 @@ function advicePage() {
     ${roles.map(r=>`<div class="role-row"><b>${r.job}</b><div class="meter"><i style="width:${Math.min(100, r.ready/r.desired*100)}%"></i></div><span>${r.ready} / ${r.desired}</span><small>${r.members.slice(0,2).map(i=>esc(catalog.operators[i].name)).join('、')||'暂无记录'}</small></div>`).join('')}</div>
     <div class="card">${heading('优先补强',goto('养成计划','goals'), '根据现有练度与培养成本，优先补齐薄弱职业。')}
     ${suggestions.length?suggestions.map(s=>`<div class="recommend"><div class="inline">${portrait(s.id)}<div class="grow"><b>${esc(catalog.operators[s.id].name)}</b><p>建议 ${levelText(s.target)} · 技能 ${s.target.skill}</p></div>${btn(s.id in view.profile.goals?'已有目标':'加入计划',s.id in view.profile.goals?'editGoal':'recommend','','mini',s.id)}</div><p>${esc(s.reason)}</p></div>`).join(''):`<p>现有干员中没有需要优先补齐的基础练度。缺少职业时可考虑借用支援干员。</p>`}</div></div>
-    <div class="card">${heading('常规编队参考',tag(`${squad.length} / 12`),'优先选各职业中练度较高者，剩余空位按练度补充。请按地图调整阻挡、对空、法伤与机制需求。')}<div class="op-grid">${squad.map(id=>opRow(id,`${catalog.operators[id].job} · ${levelText(view.profile.roster[id])}`)).join('')}</div></div>`;
+    <div class="card">${heading('能力覆盖',tag('按干员标签'),'查看已达到基础线的干员和可培养人选。标签只反映部分能力，点选名字可核对练度或添加养成目标。')}
+    <div class="capabilities">${view.advice.capabilities.map(c=>`<div><div class="line"><b class="grow">${c.tag}</b>${tag(c.ready.length?`${c.ready.length} 人达标`:c.other.length?'可培养':'暂无',c.ready.length?'good':c.other.length?'warm':'')}</div>
+      ${c.ready.slice(0,3).map(id=>btn(catalog.operators[id].name,'editRoster','','link mini',id)).join(' ')||(!c.other.length?'<small>可考虑支援干员</small>':'')}
+      ${c.other.slice(0,2).map(id=>btn('培养 '+catalog.operators[id].name,'editGoal','','mini',id)).join(' ')}</div>`).join('')}</div></div>
+    <div class="card">${heading('常规编队参考',tag(`${squad.length} / 12`),'优先选各职业中练度较高者，剩余空位按练度补充。请按地图调整阻挡、对空、法伤与机制需求。')}<div class="op-grid">${squad.map(id=>opRow(id,`${catalog.operators[id].branch} · ${levelText(view.profile.roster[id])}`)).join('')}</div></div>`;
 }
 function pullsPage() {
   const p=view.profile.pulls;
@@ -156,7 +160,15 @@ function pullsPage() {
     ${btn('保存预算','savePulls','check','primary')}</form><div class="card" id="odds">${odds(view.advice)}</div></div>
     <div class="card fine"><b>计算范围</b><p>标准单 UP 按基础六星概率 2%、连续 50 抽未出后逐抽加 2 个百分点、目标占六星 50% 计算。连续 150 抽未获目标后，下一个六星才是定向目标。选调已使用时请用自定义占比。自定义模式沿用六星递增规则，不含兑换、赠送、限定或联动保底。不同卡池的垫抽请按游戏说明填写。</p></div>`;
 }
-function odds(advice) {
+function targetFit(fit,target) {
+  if(!fit||!Object.keys(view.profile.roster).length)return '';
+  const op=catalog.operators[target];
+  const peers=fit.sameBranch.map(id=>`${catalog.operators[id].name}（${levelText(view.profile.roster[id])}）`).join('、');
+  return `<div class="fit"><b>${esc(op.name)}　·　${esc(op.branch)}</b>
+    <p>已有同分支干员　${esc(peers||'暂无其他记录')}</p><p>当前达标干员未覆盖的标签　${esc(fit.newTags.join('、')||'无')}</p>
+    <p class="hint">按精一且技能 4 级统计。分支和标签无法反映全部技能机制。</p></div>`;
+}
+function odds(advice,target=view.profile.pulls.target) {
   const f=advice.forecast;
   const curve=key=>'M0 152 '+f.curve.map(v=>`L${v.pulls} ${152-148*v[key]}`).join(' ');
   const mark=Math.min(300,f.available);
@@ -164,7 +176,7 @@ function odds(advice) {
     <div class="odds-list"><div><span>目标干员</span><strong>${pct(f.target)}</strong></div><div><span>至少一名六星</span><strong>${pct(f.anySix)}</strong></div></div>
     <div class="chart"><svg viewBox="-1 0 303 161" preserveAspectRatio="none" role="img" aria-label="前 300 抽获得概率曲线"><path d="M0 4H300 M0 78H300 M0 152H300" fill="none" stroke="#dce5e9" stroke-dasharray="3 3"/><path d="${curve('anySix')}" fill="none" stroke="#98afbf" stroke-width="2"/><path d="${curve('target')}" fill="none" stroke="#078473" stroke-width="2.5"/>${mark?`<path d="M${mark} 0V152" stroke="#c48737" stroke-dasharray="3 3"/>`:''}</svg><div class="chart-axis"><span>0 抽</span><span>100</span><span>200</span><span>300 抽</span></div></div>
     <p>目标概率达到 50% 约需 ${f.median??'超过 600'} 抽，达到 90% 约需 ${f.high??'超过 600'} 抽。</p>
-    <div class="callout">${icon('info')}<span>${esc(advice.pullAdvice)}</span></div>`;
+    <div class="callout">${icon('info')}<span>${esc(advice.pullAdvice)}</span></div>${targetFit(advice.fit,target)}`;
 }
 function readPulls(){
   const form=$('#pullForm'),f=form.elements;
@@ -181,7 +193,7 @@ function bindPulls() {
     if(!form.checkValidity())return;
     try {
       const {advice}=await call('estimate',{...view.profile,pulls:readPulls()});
-      if(seq===version&&form.isConnected)$('#odds').innerHTML=odds(advice);
+      if(seq===version&&form.isConnected)$('#odds').innerHTML=odds(advice,f.target.value);
     }catch(error){if(seq===version&&form.isConnected)$('#odds').textContent=error.message;}
   };
   form.addEventListener('input',update);

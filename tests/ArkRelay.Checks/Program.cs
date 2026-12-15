@@ -101,7 +101,11 @@ Check("run limit", planner.Build(planProfile, now, runs: 5).Next == null);
 Check("unverified stock", planner.Build(planProfile with { StockConfirmed = false }, now).Next == null);
 Check("no allowlist", planner.Build(planProfile with { Daily = new() { Mode = "goal" } }, now).Next == null);
 Check("closed fixed stage", planner.Build(new() { Daily = new() { Stage = "CE-6", Mode = "fixed" } }, now.AddDays(-1)).Next == null);
-Check("allowed event override", planner.Build(new() { Daily = new() { Stage = "CE-6", Mode = "fixed", AllOpen = true } }, now.AddDays(-1)).Next == "CE-6");
+var eventOverride = new Profile { Daily = new() { Stage = "CE-6", Mode = "fixed", AllOpenOn = GameData.GameDate(now.AddDays(-1)) } };
+Check("allowed event override", planner.Build(eventOverride, now.AddDays(-1)).Next == "CE-6");
+Check("event override expires at reset", planner.Build(eventOverride, now.AddDays(1)).Next == null);
+Reject<JsonException>("empty file is not a profile", () => Json.Read<Profile>("{}"));
+Reject<JsonException>("duplicate dictionary key", () => Json.Read<Dictionary<string,int>>("""{"30012":1,"30012":27}"""));
 Reject<InvalidDataException>("unknown stage", () => new Profile { Daily = new() { Stage = "???", Mode = "fixed" } }.Validate(data));
 Reject<InvalidDataException>("negative stock", () => new Profile { Stock = new() { [Rock] = -1 } }.Validate(data));
 
@@ -157,4 +161,15 @@ Check("directional guarantee", new PullRequest { Tickets = 1, Pity = 98, Misses 
 Check("guaranteed by 249", new PullRequest { Tickets = 249 }.Forecast().Target == 1);
 Check("custom pool", new PullRequest { Tickets = 1, Pool = "custom", Share = 35, Pity = 98 }.Forecast().Target == 0.35);
 Check("team without duplicates", Advisor.Evaluate(skill, data.Catalog).Squad.SequenceEqual([Amiya]));
+var archer = new Profile
+{
+    Roster = new() { ["char_124_kroos"] = new() { Elite = 1, Skill = 4 }, ["char_102_texas"] = new() },
+    Pulls = new() { Target = Exu, Tickets = 20 }
+};
+var archerAdvice = Advisor.Evaluate(archer, data.Catalog);
+Check("same branch shown", archerAdvice.Fit!.SameBranch.SequenceEqual(["char_124_kroos"]));
+Check("tag overlap", archerAdvice.Fit.NewTags.Length == 0);
+Check("untapped abilities", archerAdvice.Capabilities.Single(t => t.Tag == "费用回复") is { Ready.Length: 0, Other.Length: 1 });
+Check("new ability identified", Advisor.Evaluate(archer with { Pulls = new() { Target = "char_147_shining" } },
+    data.Catalog).Fit!.NewTags.Contains("治疗"));
 Console.WriteLine($"{passed} checks passed. {data.Catalog.Operators.Count} operators, {data.Stages.Count} stages.");

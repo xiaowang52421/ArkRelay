@@ -10,6 +10,8 @@ public static class Json
         PropertyNameCaseInsensitive = false,
         NumberHandling = JsonNumberHandling.Strict,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        AllowDuplicateProperties = false,
+        RespectRequiredConstructorParameters = true,
         RespectNullableAnnotations = true
     };
 
@@ -21,7 +23,7 @@ public static class Json
 
 public sealed record Skill(string Name, Dictionary<string, int>[] Costs);
 public sealed record Module(string Id, string Name, int Level, Dictionary<string, int>[] Costs);
-public sealed record Operator(string Name, int Rarity, string Job, string[] Tags, int[] Caps,
+public sealed record Operator(string Name, int Rarity, string Job, string Branch, string Position, string[] Tags, int[] Caps,
     Dictionary<string, int>[] Promotions, Dictionary<string, int>[] Upgrades, Skill[] Skills, Module[] Modules);
 public sealed record Recipe(Dictionary<string, int> Parts, int Lmd, string Room);
 public sealed record Stage(string Id, int Ap, string Days, Dictionary<string, long[]> Yields)
@@ -82,22 +84,22 @@ public sealed record Daily
     public int MaxRuns { get; init; } = 6;
     public int Budget { get; init; } = 120;
     public string[] Allowed { get; init; } = [];
-    public bool AllOpen { get; init; }
+    public DateOnly? AllOpenOn { get; init; }
     public bool SignIn { get; init; }
 }
 
 public sealed record Profile
 {
-    public int Schema { get; init; } = 1;
-    public Dictionary<string, Progress> Roster { get; init; } = [];
-    public Dictionary<string, Progress> Goals { get; init; } = [];
-    public Dictionary<string, int> Stock { get; init; } = [];
-    public Dictionary<string, int> MaterialGoals { get; init; } = [];
-    public Daily Daily { get; init; } = new();
+    [JsonRequired] public int Schema { get; init; } = 1;
+    [JsonRequired] public Dictionary<string, Progress> Roster { get; init; } = [];
+    [JsonRequired] public Dictionary<string, Progress> Goals { get; init; } = [];
+    [JsonRequired] public Dictionary<string, int> Stock { get; init; } = [];
+    [JsonRequired] public Dictionary<string, int> MaterialGoals { get; init; } = [];
+    [JsonRequired] public Daily Daily { get; init; } = new();
     public DateTimeOffset? LastDepot { get; init; }
     public DateTimeOffset? LastRoster { get; init; }
     public bool StockConfirmed { get; init; }
-    public PullRequest Pulls { get; init; } = new();
+    [JsonRequired] public PullRequest Pulls { get; init; } = new();
 
     public void Validate(GameData data)
     {

@@ -66,9 +66,11 @@ public sealed record Probability(int Pulls, double Target, double AnySix);
 public sealed record PullForecast(int Total, int Available, int Modeled, double Target, double AnySix,
     int? Median, int? High, Probability[] Curve);
 public sealed record RoleCheck(string Job, int Desired, int Ready, string[] Members);
+public sealed record Capability(string Tag, string[] Ready, string[] Other);
+public sealed record TargetFit(string[] SameBranch, string[] NewTags);
 public sealed record Recommendation(string Id, string Reason, Progress Target);
 public sealed record Advice(RoleCheck[] Roles, string[] Squad, Recommendation[] Suggestions,
-    PullForecast Forecast, string PullAdvice);
+    PullForecast Forecast, string PullAdvice, Capability[] Capabilities, TargetFit? Fit);
 
 public static class Advisor
 {
@@ -113,8 +115,22 @@ public static class Advisor
             suggestions.Add(new(pick, $"已达精一且技能 4 级的{job}有 {ready}/{count} 名，先补齐常规队伍。", target));
         }
         team.AddRange(sorted.Except(team).Take(12 - team.Count).ToArray());
+        string[] tags = ["费用回复", "防护", "治疗", "群攻", "控场", "削弱", "快速复活", "位移", "元素"];
+        var skills = tags.Select(tag =>
+        {
+            var members = sorted.Where(id => ops[id].Tags.Contains(tag)).ToArray();
+            return new Capability(tag, members.Where(Ready).ToArray(), members.Where(id => !Ready(id)).ToArray());
+        }).ToArray();
         var forecast = profile.Pulls.Forecast();
         string name = profile.Pulls.Target;
+        TargetFit? fit = null;
+        if (name.Length > 0)
+        {
+            var target = ops[name];
+            var sameBranch = sorted.Where(id => id != name && ops[id].Branch == target.Branch).ToArray();
+            var covered = sorted.Where(Ready).SelectMany(id => ops[id].Tags).ToHashSet();
+            fit = new(sameBranch, target.Tags.Where(tag => tag != "新手" && !covered.Contains(tag)).ToArray());
+        }
         string note;
         if (forecast.Available == 0) note = "扣除预留后没有可用抽数，建议保留资源。";
         else if (name == "") note = "选定想抽的六星后，可以结合已有职业覆盖评估补强价值。";
@@ -128,6 +144,6 @@ public static class Advisor
                 : $"{role.Job}达到基础练度的有 {role.Ready}/{role.Desired} 名。{ops[name].Name}可作为补强候选，先比较已有低练干员。";
         }
         if (forecast is { Available: > 0, Target: < 0.5 }) note += " 当前预算下抽不到目标的概率更高。";
-        return new(checks.ToArray(), team.ToArray(), suggestions.Take(4).ToArray(), forecast, note);
+        return new(checks.ToArray(), team.ToArray(), suggestions.Take(4).ToArray(), forecast, note, skills, fit);
     }
 }
