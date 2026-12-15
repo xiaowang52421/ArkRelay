@@ -20,8 +20,10 @@ $archive = Join-Path $output "$release.zip"
 # Only publish into a fresh directory. Never copy from a running installation.
 & dotnet publish "$root\src\ArkRelay" -c Release -r win-x64 --self-contained true -m:1 -o $payload `
     -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false `
-    -p:DebugType=None -p:DebugSymbols=false -p:UseSharedCompilation=false
+    -p:DebugType=None -p:DebugSymbols=false -p:PublishDocumentationFiles=false -p:UseSharedCompilation=false
 if ($LASTEXITCODE) { throw 'dotnet publish failed' }
+# The Windows ORT NuGet package also publishes C++ linker inputs as native assets.
+Remove-Item -LiteralPath "$payload\onnxruntime.lib","$payload\onnxruntime_providers_shared.lib"
 $docs = Join-Path $payload 'licenses'
 $null = New-Item -ItemType Directory -Path $docs
 Copy-Item -LiteralPath "$root\LICENSE","$root\README.md","$root\THIRD-PARTY.md" -Destination $payload
@@ -39,6 +41,10 @@ function Get-PackagePath([string] $Id) {
     }
     throw "Missing package $Id"
 }
+$ort = Get-PackagePath 'Microsoft.ML.OnnxRuntime'
+Copy-Item -LiteralPath "$ort\LICENSE" -Destination "$docs\ONNX-Runtime-LICENSE.txt"
+Copy-Item -LiteralPath "$ort\ThirdPartyNotices.txt" -Destination "$docs\ONNX-Runtime-Notices.txt"
+Copy-Item -LiteralPath "$root\licenses\Apache-2.0.txt" -Destination $docs
 $wv = Get-PackagePath 'Microsoft.Web.WebView2'
 Copy-Item -LiteralPath "$wv\LICENSE.txt" -Destination "$docs\WebView2-LICENSE.txt"
 Copy-Item -LiteralPath "$wv\NOTICE.txt" -Destination "$docs\WebView2-NOTICE.txt"
@@ -63,11 +69,21 @@ if ($MakeNsis) {
     Copy-Item -LiteralPath "$nsisRoot\COPYING" -Destination "$docs\NSIS-COPYING.txt"
 }
 
+$weights = ([xml](Get-Content -LiteralPath "$root\tools\TextModels.targets" -Raw)).Project.ItemGroup.TextModel
+foreach ($weight in $weights) {
+    $name = [IO.Path]::GetFileName($weight.Include)
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath "$payload\models\$name").Hash -ne $weight.Digest) {
+        throw "Incorrect OCR weights: $name"
+    }
+}
+foreach ($required in 'ArkRelay.exe','onnxruntime.dll','onnxruntime_providers_shared.dll','data\items.index.json') {
+    if (!(Test-Path -LiteralPath "$payload\$required" -PathType Leaf)) { throw "Missing standalone file: $required" }
+}
 $files = @(Get-ChildItem -LiteralPath $payload -Force -File -Recurse | Sort-Object FullName)
 foreach ($file in $files) {
     $relative = [IO.Path]::GetRelativePath($payload, $file.FullName)
-    if ($relative -match '(^|\\)(UserData|MAA-.+|MaaLogs|\.git|profile\.json|history\.json|device\.json|adb\.exe|MaaCore\.dll)($|\\)' -or
-        $relative -match '\.(log|bak|pdb|key|pem)$') { throw "Private or unwanted file: $relative" }
+    if ($relative -match '(^|\\)(UserData|MAA-.+|MaaLogs|\.git|profile\.json|history\.json|device\.json|adb\.exe|Maa.*\.dll|platform-tools|WebView2|resource|template)($|\\)' -or
+        $relative -match '\.(log|bak|pdb|key|pem|whl|py|zip|lib)$') { throw "Private or unwanted file: $relative" }
 }
 [IO.Compression.ZipFile]::CreateFromDirectory($payload, $archive, [IO.Compression.CompressionLevel]::Optimal, $true)
 $distributions = @($archive)

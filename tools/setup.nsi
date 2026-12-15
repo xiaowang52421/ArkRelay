@@ -13,7 +13,7 @@ SetCompressor /SOLID lzma
 SetCompressorDictSize 16
 ShowInstDetails show
 ShowUninstDetails show
-VIProductVersion "0.1.0.0"
+VIProductVersion "0.2.0.0"
 VIAddVersionKey "ProductName" "舟策 ArkRelay"
 VIAddVersionKey "CompanyName" "ArkRelay contributors"
 VIAddVersionKey "FileDescription" "舟策 Windows 安装程序"
@@ -29,13 +29,13 @@ VIAddVersionKey "FileVersion" "${VERSION}"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
-!define MUI_UNCONFIRMPAGE_TEXT_TOP "将移除舟策程序和快捷方式。UserData 内的账号档案、日志和识别引擎将保留在原位置。"
+!define MUI_UNCONFIRMPAGE_TEXT_TOP "将移除舟策程序和快捷方式。UserData 内的档案、设置和执行记录将保留在原位置。"
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
 !macro CheckRunning
-  System::Call 'kernel32::OpenMutexW(i 0x100000, i 0, w "Local\ArkRelay-Desktop") p.r0'
+  System::Call 'kernel32::OpenMutexW(i 0x100000, i 0, w "Local\ArkRelay-Standalone") p.r0'
   ${If} $0 P<> 0
     System::Call 'kernel32::CloseHandle(p r0)'
     MessageBox MB_OK|MB_ICONSTOP "请先退出舟策后重试。" /SD IDOK
@@ -69,6 +69,16 @@ Section "舟策"
     MessageBox MB_OK|MB_ICONSTOP "请选择空文件夹或已有的舟策目录。" /SD IDOK
     SetErrorLevel 4
     Abort
+  ${EndIf}
+  ; Detect an older open installation without touching its files.
+  ${If} ${FileExists} "$INSTDIR\ArkRelay.exe"
+    System::Call 'kernel32::CreateFileW(w "$INSTDIR\ArkRelay.exe", i 0x40000000, i 0, p 0, i 3, i 0, p 0) p.r0'
+    ${If} $0 P= -1
+      MessageBox MB_OK|MB_ICONSTOP "舟策正在运行或目录不可写，请退出旧版或选择另一个目录。" /SD IDOK
+      SetErrorLevel 2
+      Abort
+    ${EndIf}
+    System::Call 'kernel32::CloseHandle(p r0)'
   ${EndIf}
   SetOutPath "$INSTDIR"
   File /r "${PAYLOAD}\*"
