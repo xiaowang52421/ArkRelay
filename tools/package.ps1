@@ -26,6 +26,9 @@ $docs = Join-Path $payload 'licenses'
 $null = New-Item -ItemType Directory -Path $docs
 Copy-Item -LiteralPath "$root\LICENSE","$root\README.md","$root\THIRD-PARTY.md" -Destination $payload
 Copy-Item -LiteralPath "$root\data\README.md" -Destination "$payload\data"
+$null = New-Item -ItemType Directory -Path "$payload\docs\images"
+Copy-Item -LiteralPath "$root\docs\validation.md" -Destination "$payload\docs"
+Copy-Item -LiteralPath "$root\docs\images\today.png","$root\docs\images\projection.png","$root\docs\images\week.png" -Destination "$payload\docs\images"
 $assets = Get-Content -LiteralPath "$root\src\ArkRelay\obj\project.assets.json" -Raw | ConvertFrom-Json -AsHashtable
 function Get-PackagePath([string] $Id) {
     $key = @($assets.libraries.Keys | Where-Object { $_.StartsWith("$Id/", [StringComparison]::OrdinalIgnoreCase) })
