@@ -13,7 +13,7 @@ internal static class Program
             Path.Combine(AppContext.BaseDirectory, "UserData");
         var files = new LocalFiles(home);
         if (args is ["--worker"]) return Worker.Child(files);
-        using var instance = new Mutex(true, @"Local\ArkRelay-Desktop", out bool acquired);
+        using var instance = new Mutex(true, @"Local\ArkRelay-Standalone", out bool acquired);
         if (!acquired)
         {
             MessageBox.Show("舟策已打开，请切换到已有窗口。", "舟策", MessageBoxButtons.OK, MessageBoxIcon.Information);

@@ -1,205 +1,230 @@
 using System.Diagnostics;
-using System.Text.Json;
 using ArkRelay.Core;
 
 namespace ArkRelay.Engine;
 
-internal sealed record RunRequest(string Mode, DeviceSettings Device);
+internal sealed record RunRequest(string Mode, DeviceSettings Device, string[]? Files = null);
 internal sealed record Notice(string Kind, string Text, string? Activity = null, Frame? Frame = null,
     ScanResult? Scan = null, Settlement? Drop = null, int Runs = 0, int Spent = 0);
 
 internal sealed class Run(GameData data, LocalFiles files, Action<Notice> send, CancellationToken token)
 {
-    private static readonly Dictionary<string, string> Labels = new()
-    {
-        ["Infrast"] = "已找到基建入口", ["InfrastReward"] = "正在收取基建产物与信赖",
-        ["InfrastNotification"] = "检查基建待办", ["FriendsList"] = "正在打开好友列表",
-        ["VisitNext"] = "正在访问下一位好友", ["VisitLimited"] = "今日访问已达上限",
-        ["Award"] = "进入任务页", ["ReceiveAward"] = "正在领取奖励", ["WeeklyTask"] = "核对周常任务",
-        ["DepotMaterialTab"] = "正在扫描材料", ["OperBox"] = "正在打开干员列表",
-        ["StartButton1"] = "核对代理倍率与理智", ["StartButton2"] = "开始代理作战",
-        ["EndOfAction"] = "核对关卡与掉落", ["MissionCompletedFlag"] = "作战结算",
-        ["SignInEventEnter"] = "进入限时签到", ["SignInEventEnterByIcon"] = "进入限时签到"
-    };
-
     public void Execute(RunRequest request)
     {
-        var device = request.Device;
-        device.Validate();
-        if (request.Mode is not ("preview" or "roster" or "depot" or "scan" or "daily"))
+        if (request.Mode is not ("preview" or "images" or "roster" or "depot" or "scan" or "daily"))
             throw new InvalidDataException("无效的操作。");
         var profile = files.ReadProfile(data);
         var planner = new Planner(data);
-        var settings = profile.Daily;
-        if (request.Mode == "daily" && settings.Mode != "off" && planner.Build(profile, DateTimeOffset.Now) is { Next: null } plan
-            && (settings.Mode == "fixed" || !profile.StockConfirmed || settings.Allowed.Length == 0))
-            throw new InvalidOperationException(plan.Reason);
-        if (request.Mode == "daily" && settings.Mode == "off" && !(settings.Base || settings.Friends || settings.Award || settings.SignIn))
-            throw new InvalidOperationException("请至少启用一项日常任务。");
-
-        send(new("status", "检查设备和前台游戏"));
-        nint hwnd = 0;
-        if (device.Platform == "pc") hwnd = Device.GameWindow();
-        else Device.PrepareAdb(device, token);
-        void RequireGame() => Device.RequireGame(device, hwnd, token);
-        RequireGame();
-
-        send(new("status", "加载 MaaCore 识别资源"));
-        var vision = new Vision(files.Engine);
-        using var core = new MaaCore(files.Engine, files.Logs, device.Platform == "pc");
-        token.ThrowIfCancellationRequested();
-        if (device.Platform == "pc") core.AttachWindow(hwnd);
-        else core.ConnectAdb(device.Adb, device.Address);
-        RequireGame();
-        Frame Observe()
+        if (request.Mode == "daily")
         {
-            var screen = core.Capture(vision, token);
-            send(new("frame", screen.Observation.Scene, Frame: screen));
-            return screen;
+            var settings = profile.Daily;
+            if (settings.Mode != "off" && planner.Build(profile, DateTimeOffset.Now) is { Next: null } plan
+                && (settings.Mode == "fixed" || !profile.StockConfirmed || settings.Allowed.Length == 0))
+                throw new InvalidOperationException(plan.Reason);
+            if (settings.Mode == "off" && !(settings.Base || settings.Friends || settings.Award || settings.SignIn))
+                throw new InvalidOperationException("请至少启用一项日常任务。");
         }
-        var frame = Observe();
-        if (request.Mode == "preview")
+        token.ThrowIfCancellationRequested();
+        send(new("status", "正在加载本地中文识别模型"));
+        using var text = new ScreenText();
+        var icons = new ItemIndex(Path.Combine(AppContext.BaseDirectory, "data"), data.Catalog);
+        var book = new ScanBook(data.Catalog, text, new(text, icons, token), token);
+        if (request.Mode == "images")
         {
-            send(new("done", frame.Observation.Hint));
+            if (request.Files is not { Length: > 0 and <= 80 })
+                throw new InvalidDataException("请一次选择 1 到 80 张游戏原始截图。");
+            foreach (var (i, path) in request.Files.Index())
+            {
+                token.ThrowIfCancellationRequested();
+                if (!Path.IsPathFullyQualified(path) || Path.GetExtension(path).ToLowerInvariant() is not (".jpg" or ".jpeg" or ".png" or ".bmp"))
+                    throw new InvalidDataException($"第 {i + 1} 个文件需要是本地游戏截图。");
+                send(new("status", $"识别本地截图 {i + 1} / {request.Files.Length}"));
+                using var file = File.OpenRead(path);
+                using var image = Screens.Decode(file);
+                var screen = GameScreen.Read(image, text, token);
+                send(new("frame", screen.Title, "images", Frame: Frame.Preview(image, screen)));
+                if (screen.Page is not (Page.Depot or Page.Roster))
+                    throw new InvalidDataException($"第 {i + 1} 张为“{screen.Title}”，请只选择仓库和干员列表的完整截图。");
+                book.Add(screen);
+            }
+            FinishBook(book);
             return;
         }
-        if (!frame.Observation.Ready) throw new InvalidOperationException(frame.Observation.Hint);
-        token.WaitHandle.WaitOne(450);
-        RequireGame();
-        if (!Observe().Observation.Ready) throw new InvalidOperationException("主页尚未稳定，请先关闭浮窗或等待动画结束。");
-        core.Run(Step.Home, (_, _) => { }, RequireGame, token);
-        send(new("status", "已核对游戏主界面"));
 
-        var session = new Session(data, planner, profile);
-        StepResult Perform(Step step)
+        request.Device.Validate();
+        send(new("status", "检查连接与游戏画面"));
+        var play = new Play(new(request.Device, token), text, send, token);
+        var first = play.Read(preview: true);
+        if (request.Mode == "preview")
         {
-            RequireGame();
-            send(new("step", step.Title, step.Kind, Runs: session.Runs, Spent: session.Spent));
-            var signal = new StepResult(step, data, send);
-            var clock = Stopwatch.StartNew();
-            void Watch()
-            {
-                RequireGame();
-                if (clock.Elapsed < TimeSpan.FromSeconds(5)) return;
-                var current = core.LastFrame(vision);
-                send(new("frame", current.Observation.Scene, Frame: current));
-                if (current.Observation.Scene is "掉线提示" or "登录界面")
-                    throw new InvalidOperationException("已离开游戏或连接中断，请手动处理。");
-                clock.Restart();
-            }
-            core.Run(step, signal.Accept, Watch, token);
-            signal.Verify();
-            return signal;
+            send(new("done", first.Hint));
+            return;
         }
+        if (!first.Entry) throw new InvalidOperationException(first.Hint + " 请从游戏主页开始。");
+        play.Pause(390);
+        var second = play.Read();
+        if (first.Page != second.Page || first.Code != second.Code)
+            throw new InvalidOperationException("画面尚未稳定，请等待动画结束。");
 
         if (request.Mode != "daily")
         {
-            ScanResult? box = null, depot = null;
-            if (request.Mode is "scan" or "roster") box = Perform(Step.Roster).Scan;
-            if (request.Mode is "scan" or "depot") depot = Perform(Step.Depot).Scan;
-            var scan = new ScanResult(depot?.Stock, box?.Roster, depot?.Orundum, box?.Warnings ?? []);
-            send(new("scan", "识别结果等待核对，尚未写入档案。", Scan: scan));
-            send(new("done", "扫描结束，请核对识别结果。"));
+            if (second.Page == Page.Stage || (second.Page == Page.Depot && request.Mode == "roster") ||
+                (second.Page == Page.Roster && request.Mode == "depot"))
+                throw new InvalidOperationException("请从主界面或对应的列表页开始。");
+            bool both = request.Mode == "scan";
+            if (both && second.Page == Page.Depot) Scan(play, Step.Depot, book);
+            if (both || request.Mode == "roster") Scan(play, Step.Roster, book);
+            if (request.Mode == "depot" || both && second.Page != Page.Depot) Scan(play, Step.Depot, book);
+            FinishBook(book);
             return;
         }
 
+        var startAtStage = second.Page == Page.Stage;
+        if (startAtStage)
+        {
+            var planned = planner.Build(profile, DateTimeOffset.Now).Next;
+            if (planned == null || planned != second.Code)
+                throw new InvalidOperationException($"当前关卡与本次计划不匹配，请回到主界面或打开计划中的 {planned ?? "关卡"}。");
+        }
+        else if (second.Page != Page.Home) throw new InvalidOperationException("日常托管需要从主界面或计划内的关卡详情开始。");
+        var session = new Session(data, planner, profile, startAtStage);
+        var chores = new Chores(play);
+        var battle = new BattleReader(data, text, icons, token);
         while (session.Next(DateTimeOffset.Now) is { } step)
         {
             token.ThrowIfCancellationRequested();
-            // A native crash or a stop after the game starts a fight can
-            // leave an unobserved reward. A later run must not assume this
-            // inventory is still verified until the settlement is stored.
-            var checkingStock = step.Code != null && session.Profile.StockConfirmed;
-            if (checkingStock) files.SaveProfile(session.Profile with { StockConfirmed = false }, data);
-            var result = Perform(step);
-            if (result.TooLittleSanity && result.Drop == null)
+            send(new("step", step.Title, step.Kind, Runs: session.Runs, Spent: session.Spent));
+            if (step.Code is { } code)
             {
-                session.OutOfSanity();
-                if (checkingStock) files.SaveProfile(session.Profile, data);
-                send(new("status", "理智不足，跳过剩余作战。"));
-                continue;
+                if (!Fight(session, play, battle, step, code)) continue;
             }
-            session.Finish(step, result.Drop);
-            if (result.Drop is { } drop)
+            else
             {
-                // Commit every validated settlement before queuing another run.
-                files.SaveProfile(session.Profile, data);
-                var items = string.Join("、", drop.Items.Select(x => $"{data.Catalog.Name(x.Key)} ×{x.Value}"));
-                string summary = items.Length > 0 ? items : "无规划内掉落";
-                send(new("settled", $"{drop.Stage} 三星 · {summary}", "Fight",
-                    Drop: drop, Runs: session.Runs, Spent: session.Spent));
+                if (step == Step.Base) chores.CollectBase();
+                else if (step == Step.Friends) chores.Visit();
+                else if (step == Step.Award(profile.Daily)) chores.Awards(profile.Daily);
+                else throw new InvalidOperationException($"不支持的计划步骤 {step.Kind}。");
+                session.Finish(step, null);
             }
             send(new("finished", step.Title, step.Kind, Runs: session.Runs, Spent: session.Spent));
         }
         send(new("done", session.Reason, Runs: session.Runs, Spent: session.Spent));
     }
 
-    internal sealed class StepResult(Step step, GameData data, Action<Notice> send)
+    private void FinishBook(ScanBook book)
     {
-        public ScanResult? Scan { get; private set; }
-        public Settlement? Drop { get; private set; }
-        public bool TooLittleSanity { get; private set; }
-        private bool _sanityRead;
-        private bool _singleRun;
-        private int _progress;
-        private string _lastLabel = "";
+        var scan = book.Finish();
+        send(new("scan", "已读取可确认的记录，尚未写入档案。", Scan: scan));
+        send(new("done", "扫描结束，请核对识别结果。"));
+    }
 
-        public void Accept(int message, JsonElement payload)
+    private void Scan(Play play, Step step, ScanBook book)
+    {
+        send(new("step", step.Title, step.Kind));
+        bool depot = step == Step.Depot;
+        var page = depot ? Page.Depot : Page.Roster;
+        play.Enter(depot ? "仓库" : "干员", page);
+        if (depot)
         {
-            if (message == 20000)
-                throw new InvalidOperationException($"「{step.Title}」识别失败，已停止。请检查画面和游戏版本。");
-            if (message == 20001 && payload.TryGetProperty("details", out var details)
-                && details.TryGetProperty("task", out var task))
+            var all = play.Current.Anchors.FirstOrDefault(t => t.Value.Contains("全部"));
+            if (all != null)
             {
-                var name = task.GetString()!.Split('@').Last();
-                if (name is "OfflineConfirm" or "MissionFailedFlag" or "StoneConfirm" or "MedicineConfirm"
-                    or "ExpiringMedicineConfirm" or "StartLoginBServer")
-                    throw new InvalidOperationException("遇到掉线、作战失败或补充理智提示，已停止。");
-                if (Labels.TryGetValue(name, out var text) && text != _lastLabel)
-                {
-                    send(new("status", text));
-                    _lastLabel = text;
-                }
+                play.Tap(all.Center);
+                play.Wait(Page.Depot, "仓库全部物品", delay: 950);
+                book.Add(play.Current);
             }
-            if (message != 20003 || !payload.TryGetProperty("what", out var what)) return;
-            var info = payload.GetProperty("details");
-            switch (what.GetString())
+            play.Tap(play.Current.Require("养成材料"));
+            play.Wait(Page.Depot, "养成材料", delay: 960);
+        }
+        int initial = depot ? book.StockCount : book.RosterCount;
+        int limit = depot ? 16 : 66;
+        for (int pageNumber = 1; pageNumber <= limit; pageNumber++)
+        {
+            var screen = play.Current;
+            book.Add(screen);
+            int count = depot ? book.StockCount : book.RosterCount;
+            play.Status($"{step.Title} · 第 {pageNumber} 屏 · 已识别 {count} 项");
+            play.Move(new(992, 494), new(494, 494));
+            var after = play.Wait(page, "列表滑动结束", delay: 1120);
+            var area = new Rectangle(128, 143, 975, 501);
+            if (Play.Difference(screen.Pixels, after.Pixels, area) < 4)
             {
-                case "OperBoxInfo" when step == Step.Roster:
-                case "DepotInfo" when step == Step.Depot:
-                    if (info.GetProperty("done").GetBoolean()) Scan = ScanResult.Parse(info, step, data.Catalog);
-                    else if (++_progress % 5 == 1)
-                        send(new("status", $"{step.Title} · 已处理 {_progress} 页"));
-                    break;
-                case "SanityBeforeStage" when step.Code != null && Drop == null:
-                    if (!info.TryGetProperty("current_sanity", out var sanity))
-                        throw new InvalidDataException("无法确认当前理智，已暂停。");
-                    int available = sanity.GetInt32();
-                    _sanityRead = true;
-                    TooLittleSanity = available < data.Stages[step.Code].Ap;
-                    send(new("status", $"作战前理智 {available} / {info.GetProperty("max_sanity").GetInt32()}"));
-                    break;
-                case "FightTimes" when step.Code != null && Drop == null:
-                    if (!info.TryGetProperty("series", out var count) || count.GetInt32() != 1 ||
-                        !info.TryGetProperty("sanity_cost", out var cost) || cost.GetInt32() != data.Stages[step.Code].Ap)
-                        throw new InvalidOperationException("游戏中的代理倍率或理智消耗与计划不符。");
-                    _singleRun = true;
-                    break;
-                case "StageDrops" when step.Code != null:
-                    if (Drop != null) throw new InvalidDataException("同一局收到重复结算，请核对仓库。");
-                    if (!_sanityRead || !_singleRun || TooLittleSanity)
-                        throw new InvalidDataException("结算与战前理智或代理倍率无法核对，已暂停。");
-                    Drop = Settlement.Read(info, step.Code, data);
-                    break;
+                if (count == initial)
+                    throw new InvalidOperationException($"{step.Title}没有发现可读条目，请核对所在分页。");
+                send(new("finished", $"{step.Title} · {count} 项", step.Kind));
+                return;
             }
         }
+        throw new InvalidOperationException($"{step.Title}超过 {limit} 屏，未确认列表末端。");
+    }
 
-        public void Verify()
+    private bool Fight(Session session, Play play, BattleReader battle, Step step, string code)
+    {
+        new Route(play).Open(code);
+        var before = battle.Check(play.Current, code);
+        if (before.Sanity < before.Cost)
         {
-            if (step.Code != null && Drop == null && !TooLittleSanity)
-                throw new InvalidDataException("未收到可验证的三星结算，已停止。请核对理智和仓库后重试。");
-            if ((step == Step.Depot || step == Step.Roster) && Scan == null)
-                throw new InvalidDataException("未收到完整的识别结果，未修改本地档案。");
+            session.OutOfSanity();
+            play.Status("理智不足，跳过剩余作战。");
+            return false;
         }
+        if (!before.Enabled)
+        {
+            play.Status("开启游戏内代理指挥");
+            play.Tap(before.Toggle);
+            play.Wait(Page.Stage, "代理指挥开启", delay: 810);
+        }
+        else
+        {
+            play.Pause(360);
+            play.Read();
+        }
+        var entry = battle.Check(play.Current, code);
+        if (!entry.Enabled || entry.Cost != before.Cost || entry.Sanity < entry.Cost)
+            throw new InvalidOperationException("无法确认代理指挥已开启或理智不足。");
+        if (new Planner(data).Build(session.Profile, DateTimeOffset.Now, session.Spent, session.Runs).Next != code)
+            throw new InvalidOperationException("游戏日期或计划已变化，请重新核对。");
+        play.Status($"{code} · 代理 ×1 · 当前理智 {entry.Sanity} · 本局消耗 {entry.Cost}");
+        play.Tap(entry.Start);
+        play.Wait(Page.Team, "锁定的代理编队", 24);
+        var confirm = BattleReader.ConfirmTeam(play.Current);
+
+        // Persist a pending verification *before* the only action which can
+        // spend sanity. Interruption cannot leave a falsely verified profile.
+        if (session.Profile.StockConfirmed) files.SaveProfile(session.Profile with { StockConfirmed = false }, data);
+        play.Tap(confirm);
+        play.Status($"等待 {code} 结算。停止任务不会中断游戏内的作战。");
+        var watch = Stopwatch.StartNew();
+        bool levelUp = false;
+        while (true)
+        {
+            play.Pause(3200);
+            var page = play.Read().Page;
+            if (page == Page.Result) break;
+            if (page == Page.LevelUp && !levelUp)
+            {
+                levelUp = true;
+                play.Status("等级提升，继续等待本局奖励。");
+                play.Tap(new(640, 566));
+            }
+            if (page is Page.Home or Page.Terminal or Page.Map or Page.Stage ||
+                (page == Page.Team && watch.Elapsed.TotalSeconds > 23) || watch.Elapsed.TotalMinutes >= 18)
+                throw new InvalidOperationException("未确认本局结算，已停止。请手动核对游戏和库存。");
+        }
+        play.Status("核对单局三星与实际掉落");
+        play.Pause(1800);
+        var drop = battle.ReadResult(play.Read(), code);
+        play.Pause(410);
+        var repeated = battle.ReadResult(play.Read(), code);
+        if (drop.Items.Count != repeated.Items.Count || drop.Items.Any(p => repeated.Items.GetValueOrDefault(p.Key) != p.Value))
+            throw new InvalidDataException("两次读取的掉落不一致，已停止。请核对仓库。");
+
+        session.Finish(step, drop);
+        files.SaveProfile(session.Profile, data);
+        string list = string.Join("、", drop.Items.Select(x => $"{data.Catalog.Name(x.Key)} ×{x.Value}"));
+        send(new("settled", $"{code} 三星 · {list}", "Fight", Drop: drop, Runs: session.Runs, Spent: session.Spent));
+        play.Tap(new(661, 441));
+        play.Wait(s => s.Page is Page.Stage or Page.Map or Page.Home or Page.Terminal, "退出结算", 30);
+        return true;
     }
 }

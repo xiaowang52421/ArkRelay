@@ -21,7 +21,7 @@ function dirtyStock(){
   return $$('[data-item]').some(el=>el.validity.badInput||el.value!==el.defaultValue);
 }
 function confirmEdits(action,resume){
-  if(!['page','import','install','run'].includes(action))return false;
+  if(!['page','import','run'].includes(action))return false;
   let title,persist,caption;
   if(page==='stock'&&dirtyStock()){
     title='库存';persist='saveStock';caption='确认库存';
@@ -39,15 +39,15 @@ function render() {
   const headActions={
     today:btn('识别画面','run','scan','','preview')+btn('开始托管','run','play','primary','daily'),
     goals:btn('作战设置','fight','tune')+btn('添加目标','pick','plus','primary','goal'),
-    roster:btn('手动录入','pick','plus','','roster')+btn('扫描干员和仓库','run','scan','primary','scan'),
-    stock:btn('查看缺口','page','plan','','goals'),
+    roster:btn('从截图读档','run','image','','images')+btn('手动录入','pick','plus','','roster')+btn('扫描干员和仓库','run','scan','primary','scan'),
+    stock:btn('从截图读档','run','image','','images')+btn('查看缺口','page','plan','','goals'),
     team:btn('干员档案','page','person','','roster'),
     pulls:btn('队伍分析','page','team','','team'),
     history:btn('刷新','refresh','refresh'),
     settings:btn('本地数据','open','folder','','data')+btn('GitHub','open','external','','repo')
   };
   $('#nav').innerHTML=`<div class="nav-label">工作台</div>${navButton('today')}${navButton('goals')}${navButton('roster')}${navButton('stock')}<div class="nav-label">决策与记录</div>${navButton('team')}${navButton('pulls')}${navButton('history')}`;
-  $('#railBottom').innerHTML=navButton('settings')+`<div class="engine"><i class="dot ${view.installed?'green':''}"></i><span>${view.installed?'MAA '+esc(version):'引擎未安装'}</span></div>`;
+  $('#railBottom').innerHTML=navButton('settings')+`<div class="engine"><i class="dot green"></i><span title="${esc(version)}">独立版 · 本地识别</span></div>`;
   const [,month,day]=view.gameDate.split('-');
   $('#head').innerHTML=`<div class="title"><h1>${pages[page][0]}</h1>${page==='today'?`<span title="按国服 04:00 换日">${month} 月 ${day} 日　星期${weekdays[view.plan.weekday-1]}</span>`:''}</div><div class="inline">${headActions[page]}</div>`;
   $('#page').innerHTML=pages[page][2]();
@@ -93,8 +93,8 @@ function todayPage() {
   const source=frame?`${esc(frameSource)} · ${esc(frame.observation.scene)}`:'等待读取画面';
   const connection=`<div class="card connection">${heading('游戏连接',goto('设置','settings','settings'))}
     <div class="connection-info">${frame?`<button class="thumb" data-act="showFrame"><img src="data:image/jpeg;base64,${frame.jpeg}" alt="最近识别到的游戏画面"></button>`:`<span class="device-icon">${icon(view.device.platform==='pc'?'monitor':'phone',26)}</span>`}
-    <div class="grow"><b>${deviceLabel()}</b><p title="${esc(view.device.address)}">${view.installed?source:'首次使用需安装 MAA'}</p></div></div>
-    ${view.installed?btn('扫描干员和仓库','run','scan','full','scan'):btn('配置识别引擎','page','next','full','settings')}</div>`;
+    <div class="grow"><b>${deviceLabel()}</b><p title="${esc(view.device.address)}">${source}</p></div></div>
+    ${btn('扫描干员和仓库','run','scan','full','scan')}</div>`;
   return `<div class="dash">${hero}${connection}${tasks}${goalsBody}</div>${view.history.length?`<div class="card recent">${heading('最近执行',goto('全部记录','history'))}${historyRows(3)}</div>`:''}`;
 }
 function historyRows(max) {
@@ -118,7 +118,7 @@ function fight() {
     ${check('我已确认今日资源关卡全开（国服 04:00 失效）','allOpen',d.allOpenOn===view.gameDate)}</div>
     <div class="callout" id="planPreview"></div>
     <div class="section-label">奖励选项</div><div class="inline">${check('每日与每周任务','award',d.award)}${check('限时签到活动','signIn',d.signIn)}</div>
-    <p class="hint">作战逐局执行，不使用理智药或源石。活动签到仅处理当前引擎支持的活动。</p>`,cancel()+submit('保存设置','saveFight'));
+    <p class="hint">请在游戏中保存三星代理并选择 ×1。逐局核对消耗和实际掉落，不使用理智药或源石。限时签到只处理有明确按钮的活动。</p>`,cancel()+submit('保存设置','saveFight'));
   const form=$('#dialogForm');
   let seq=0;
   async function preview(){

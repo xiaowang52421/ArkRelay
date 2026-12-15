@@ -6,7 +6,7 @@ internal enum Page
 {
     Unknown, WrongSize, Blocked, Home, Terminal, Chapters, Supplies, Map,
     Stage, Team, Result, LevelUp, HomeMenu, Depot, Roster, Tasks, Claiming,
-    Received, Friends, Visiting, Base, LeaveBase, SignIn
+    Received, Friends, Visiting, Base, BaseTray, LeaveBase, SignIn
 }
 
 // OCR strings alone are not buttons. Restrict each lookup to its UI region,
@@ -42,6 +42,25 @@ internal sealed class GameScreen(Raster pixels, TextLine[] lines)
 
     public Point Require(string label) => Anchors.SingleOrDefault(t => t.Value == label)?.Center ??
         throw new InvalidOperationException($"在{Title}没有确认“{label}”入口，已停止。");
+
+    public bool BackArrow()
+    {
+        for (int y = 33; y <= 42; y++)
+        for (int x = 31; x <= 41; x++)
+        {
+            int bright = 0;
+            for (int d = 1; d <= 13; d++)
+            {
+                if (Pixels.Gray(x + d, y - d) > 153) bright++;
+                if (Pixels.Gray(x + d, y + d) > 153) bright++;
+            }
+            if (bright >= 20 && Pixels.Gray(x + 13, y) < 130 && Pixels.Gray(x + 25, y) < 130) return true;
+        }
+        return false;
+    }
+
+    public TextLine[] BaseActions() => In(153, 628, 1279, 720)
+        .Where(t => t.Value is "可收获" or "订单交付" or "干员信赖" or "信赖收取").ToArray();
 
     private GameScreen Mark(Page page, string title, string hint, params TextLine?[] anchors)
     {
@@ -156,6 +175,11 @@ internal sealed class GameScreen(Raster pixels, TextLine[] lines)
             return Mark(Page.Visiting, "好友会客室", "检查今日访问上限。", next, Contains("已达上限", 872, 43, 1280, 205));
         var baseTab = Find("进驻总览", 0, 58, 239, 200);
         var build = Find("建造模式", 0, 125, 237, 320);
+        var pending = Contains("待办事项", 0, 628, 185, 720);
+        var actions = BaseActions();
+        if (pending != null || (actions.Length > 0 && In(0, 48, 1280, 625)
+                .Any(t => t.Value is "控制中枢" or "制造站" or "贸易站" or "宿舍")))
+            return Mark(Page.BaseTray, "基建待办", "只领取产物、交付订单和收取信赖。", [pending, .. actions]);
         if (baseTab != null && build != null && In(0, 55, 1280, 700).Any(t => t.Value is "控制中枢" or "制造站" or "贸易站" or "宿舍"))
             return Mark(Page.Base, "基建总览", "只检查并收取基建待办。", baseTab, build, Find("控制中枢", 0, 65, 1280, 600));
         if (Contains("签到", 0, 1, 900, 314) is { } eventName && Find("签到", 215, 278, 1266, 709) is { } sign)

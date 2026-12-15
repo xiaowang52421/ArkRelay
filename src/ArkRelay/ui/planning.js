@@ -133,7 +133,7 @@ function stockPage() {
   const {stock,stockConfirmed,lastDepot}=view.profile;
   const gaps=Object.fromEntries(view.plan.missing.map(x=>[x.id,x.gap]));
   const items=Object.keys(catalog.items).sort((a,b)=>Number(b in gaps)-Number(a in gaps)||Number(b in stock)-Number(a in stock));
-  return `<div class="card warehouse">${heading('本地库存',`<div class="inline">${btn('导入 JSON','import','','mini','stock')}${btn('识别仓库','run','scan','mini','depot')}</div>`,lastDepot?`最近导入或扫描于 ${time(lastDepot)}`:'支持手动录入、导入 MAA 仓库数据或在游戏中扫描。')}
+  return `<div class="card warehouse">${heading('本地库存',`<div class="inline">${btn('导入 JSON','import','','mini','stock')}${btn('识别仓库','run','scan','mini','depot')}</div>`,lastDepot?`最近导入或扫描于 ${time(lastDepot)}`:'可手动录入、导入物品数量 JSON、读取本地截图或扫描游戏。')}
     <div class="stock-tools">${search('按材料名称筛选')}${tag(stockConfirmed?'库存已核对':'请核对库存',stockConfirmed?'good':'warm')}${btn('保存并确认库存','saveStock','check','primary')}</div>
     <p class="hint">未填写的物品按 0 计算。作战记录会折算为经验。请在使用材料后重新扫描。</p>
     <div class="stock-grid">${items.map(id=>`<label class="stock-item" data-name="${esc(itemName(id))}"><span class="grow"><b>${esc(itemName(id))}</b>${gaps[id]?`<small class="warn-text">缺 ${num(gaps[id])}</small>`:''}</span><input type="number" data-item="${id}" aria-label="${esc(itemName(id))}" min="0" max="1000000000" placeholder="0" value="${stock[id]??''}"></label>`).join('')}<p class="no-results" hidden>没有匹配的材料。</p></div></div>`;

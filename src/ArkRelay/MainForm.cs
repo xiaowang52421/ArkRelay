@@ -87,7 +87,7 @@ internal sealed class MainForm : Form
     {
         profile = _profile, plan = _planner.Build(_profile, DateTimeOffset.Now),
         advice = Advisor.Evaluate(_profile, _data.Catalog), device = _device,
-        history = _history, installed = EngineFiles.Ready(_files.Engine),
+        history = _history,
         gameDate = GameData.GameDate(DateTimeOffset.Now), home = _files.Home
     };
 
@@ -146,7 +146,7 @@ internal sealed class MainForm : Form
                 return new
                 {
                     catalog = _data.Catalog, stages = _data.Stages, snapshot = _data.Snapshot,
-                    version = EngineFiles.Version, view = Snapshot()
+                    version = Application.ProductVersion.Split('+')[0], view = Snapshot()
                 };
             case "refresh": return Snapshot();
             case "project":
@@ -181,41 +181,27 @@ internal sealed class MainForm : Form
             case "devices":
                 return await Task.Run(() => Device.List(_device.Adb, CancellationToken.None));
             case "image":
-                RequireEngine();
                 if (Pick("选择游戏原始截图", "游戏截图|*.png;*.jpg;*.jpeg;*.bmp") is not { } image) return null;
-                return await Task.Run(() =>
-                {
-                    if (new FileInfo(image).Length > 32 * 1024 * 1024)
-                        throw new InvalidDataException("请使用小于 32 MB 的图片。");
-                    using var bitmap = new Bitmap(image);
-                    if ((long)bitmap.Width * bitmap.Height > 40_000_000)
-                        throw new InvalidDataException("截图像素超过限制。");
-                    return new Vision(_files.Engine).Detect(bitmap);
-                });
-            case "install":
-                string? archive = null;
-                if (Value() == "file")
-                {
-                    archive = Pick("选择 MAA 官方压缩包", "MAA Windows x64|*.zip");
-                    if (archive == null) return Snapshot();
-                }
-                else if (Value() != "download") throw new InvalidDataException("未知安装来源。");
-                using (var cts = new CancellationTokenSource(TimeSpan.FromMinutes(20)))
-                {
-                    _active = cts;
-                    var progress = new Progress<string>(text => Post(new { notice = new Notice("status", text) }));
-                    try { await EngineFiles.Install(_files.Engine, archive, progress, cts.Token); }
-                    finally { _active = null; }
-                }
-                return Snapshot();
+                return await Task.Run(() => Frame.Inspect(image));
             case "run":
-                RequireEngine();
+                var mode = Value();
+                string[]? paths = null;
+                if (mode == "images")
+                {
+                    using var picker = new OpenFileDialog
+                    {
+                        Title = "选择仓库和干员列表截图，可多选", Multiselect = true, CheckFileExists = true,
+                        RestoreDirectory = true, Filter = "游戏截图|*.png;*.jpg;*.jpeg;*.bmp"
+                    };
+                    if (picker.ShowDialog(this) != DialogResult.OK) return null;
+                    paths = picker.FileNames;
+                }
                 using (var cts = new CancellationTokenSource())
                 {
                     _active = cts;
                     try
                     {
-                        await Worker.Execute(new(Value(), _device), Report, cts.Token);
+                        await Worker.Execute(new(mode, _device, paths), Report, cts.Token);
                     }
                     catch (OperationCanceledException)
                     {
@@ -240,11 +226,11 @@ internal sealed class MainForm : Form
                 merged.Validate(_data);
                 return merged;
             case "import":
-                if (Pick("导入舟策档案或 MAA 仓库 JSON", "JSON 文件|*.json") is not { } file) return null;
+                if (Pick("导入舟策档案或物品数量 JSON", "JSON 文件|*.json") is not { } file) return null;
                 if (new FileInfo(file).Length > 2_000_000) throw new InvalidDataException("档案文件过大。");
                 string text = File.ReadAllText(file);
                 if (Value() == "stock")
-                    return ScanResult.Parse(JsonSerializer.SerializeToElement(new { done = true, data = text }), Step.Depot, _data.Catalog);
+                    return ScanResult.ImportStock(text, _data.Catalog);
                 var imported = Json.Read<Profile>(text);
                 imported.Validate(_data);
                 return imported with { StockConfirmed = false };
@@ -264,8 +250,6 @@ internal sealed class MainForm : Form
                 {
                     "data" => _files.Home,
                     "repo" => "https://github.com/xiaowang52421/ArkRelay",
-                    "maa" => "https://github.com/MaaAssistantArknights/MaaAssistantArknights/releases/tag/" + EngineFiles.Version,
-                    "terms" => "https://github.com/MaaAssistantArknights/MaaAssistantArknights/blob/" + EngineFiles.Version + "/terms-of-service.md",
                     "adb" => "https://developer.android.com/tools/releases/platform-tools?hl=zh-cn",
                     "stats" => "https://penguin-stats.io/",
                     _ => throw new InvalidDataException("未知链接。")
@@ -274,11 +258,6 @@ internal sealed class MainForm : Form
                 return true;
             default: throw new InvalidDataException("不支持的操作。");
         }
-    }
-
-    private void RequireEngine()
-    {
-        if (!EngineFiles.Ready(_files.Engine)) throw new InvalidOperationException("请先在连接设置中安装识别引擎。");
     }
 
     private string? Pick(string title, string filter)

@@ -22,6 +22,7 @@ internal sealed class ScreenText : IDisposable
 
     public ScreenText()
     {
+        OrtEnv.Instance().DisableTelemetryEvents();
         using var config = new SessionOptions
         {
             IntraOpNumThreads = Math.Min(4, Environment.ProcessorCount),

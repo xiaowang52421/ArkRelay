@@ -112,7 +112,11 @@ internal static class Program
         await Capture("first-run");
         await Click("[data-act=toggle][data-val=base]", "!view.profile.daily.base");
         await Click("[data-act=toggle][data-val=base]", "view.profile.daily.base");
-        await Click("[data-act=run][data-val=preview]", "page==='settings'");
+        await Page("settings");
+        await Wait("!!$('[data-val=images]') && !document.body.innerText.includes('MAA') && !document.querySelector('[data-act=install]')");
+        await Capture("settings");
+        await Click("[name=platform][value=adb]", "!$('#android').hidden");
+        await Click("[data-act=saveDevice]", "view.device.platform==='adb'");
         await Click("[name=platform][value=pc]", "!$('#win').hidden");
         await Click("#rail [data-val=roster]", "$('#modal').open && $('#modal').innerText.includes('连接设置有未保存')");
         await Click("#modal [data-act=close].btn", "!$('#modal').open && page==='settings' && !$('#win').hidden");

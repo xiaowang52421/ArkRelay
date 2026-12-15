@@ -5,8 +5,6 @@ namespace ArkRelay.Engine;
 internal sealed class LocalFiles(string home)
 {
     public string Home { get; } = Path.GetFullPath(home);
-    public string Engine => Path.Combine(Home, "MAA-" + EngineFiles.Version);
-    public string Logs => Path.Combine(Home, "MaaLogs");
     public string Browser => Path.Combine(Home, "WebView2");
     public string Journal => Path.Combine(Home, "history.json");
     public string Settings => Path.Combine(Home, "device.json");

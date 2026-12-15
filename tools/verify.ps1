@@ -1,8 +1,7 @@
 #Requires -Version 7.2
 [CmdletBinding()]
 param(
-    [string] $Engine,
-    [string] $HomeImage,
+    [string] $ReplayFrames,
     [string] $PackageExe,
     [string] $Screenshots
 )
@@ -10,10 +9,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = Split-Path -Parent $PSScriptRoot
-if ($HomeImage -and !$Engine) { throw 'HomeImage requires Engine' }
-if ($PackageExe -and !$HomeImage) { throw 'PackageExe requires HomeImage and Engine' }
-if ($Engine) { $Engine = (Resolve-Path -LiteralPath $Engine).Path }
-if ($HomeImage) { $HomeImage = (Resolve-Path -LiteralPath $HomeImage).Path }
+if ($ReplayFrames) { $ReplayFrames = (Resolve-Path -LiteralPath $ReplayFrames).Path }
 if ($PackageExe) { $PackageExe = (Resolve-Path -LiteralPath $PackageExe).Path }
 if ($Screenshots) { $Screenshots = [IO.Path]::GetFullPath($Screenshots) }
 
@@ -27,12 +23,13 @@ if ($LASTEXITCODE) { throw 'Build failed' }
 Invoke-ArkRelayCheck 'Checks' @()
 $desktopOptions = if ($Screenshots) { @($Screenshots) }
 Invoke-ArkRelayCheck 'DesktopChecks' $desktopOptions
-if ($Engine) {
-    Invoke-ArkRelayCheck 'WindowsChecks' @($Engine)
-    if ($HomeImage) {
-        Invoke-ArkRelayCheck 'WindowsChecks' @($Engine, '--entries', $HomeImage)
-        if ($PackageExe) {
-            Invoke-ArkRelayCheck 'WindowsChecks' @($Engine, '--package', $PackageExe, $HomeImage)
-        }
+Invoke-ArkRelayCheck 'WindowsChecks' @()
+if (!$PackageExe) {
+    $PackageExe = Join-Path $root 'src\ArkRelay\bin\Release\net10.0-windows\win-x64\ArkRelay.exe'
+}
+Invoke-ArkRelayCheck 'WindowsChecks' @('--package', $PackageExe)
+if ($ReplayFrames) {
+    foreach ($mode in 'daily','scan','short','stop') {
+        Invoke-ArkRelayCheck 'WindowsChecks' @('--replay', $PackageExe, $ReplayFrames, $mode)
     }
 }

@@ -1,6 +1,5 @@
 using ArkRelay.Engine;
 using ArkRelay.Core;
-using System.Text.Json;
 
 Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
 if (args is ["--battle", .. var combatFiles])
@@ -135,27 +134,6 @@ if (args is ["--read", .. var sources])
     }
     return;
 }
-if (args is ["--install", var zipPath, var output])
-{
-    var destination = Path.GetFullPath(output);
-    if (Directory.Exists(destination)) throw new ArgumentException("Use a new installation path.");
-    var progress = new Progress<string>(Console.WriteLine);
-    try
-    {
-        EngineFiles.Install(destination, Environment.ProcessPath!, progress, CancellationToken.None).GetAwaiter().GetResult();
-        throw new InvalidOperationException("Corrupted archive was accepted.");
-    }
-    catch (InvalidDataException ex) when (ex.Message.Contains("校验未通过"))
-    {
-        if (Directory.Exists(destination)) throw new InvalidDataException("Partial installation was left behind.");
-    }
-    EngineFiles.Install(destination, Path.GetFullPath(zipPath), progress, CancellationToken.None).GetAwaiter().GetResult();
-    _ = new Vision(destination);
-    Console.WriteLine("Rejected invalid archive, installed verified engine, loaded recognition templates.");
-    return;
-}
-if (args.Length < 1) throw new ArgumentException("Provide the path to the extracted MAA release.");
-string engine = Path.GetFullPath(args[0]);
 string official = new DeviceSettings().Package;
 string bilibili = new DeviceSettings { Client = "Bilibili" }.Package;
 string app = $"  mCurrentFocus=Window{{a1 u0 {official}/.MainActivity}}";
@@ -166,100 +144,86 @@ if (!Device.GameFocused(app, official) || !Device.GameFocused(channel, bilibili)
     || Device.GameFocused(app + "\r\n" + channel, official)
     || Device.GameFocused("mCurrentFocus=Window{123 u0 com.android.settings/com.android.settings.FallbackHome}", official))
     throw new InvalidDataException("Unexpected Android foreground decision.");
-var vision = new Vision(engine);
-var logDir = Path.Combine(AppContext.BaseDirectory, "native-log");
-using (var blank = new Bitmap(1280, 720))
-    if (vision.Detect(blank).Observation.Ready) throw new InvalidDataException("Blank image passed.");
-using (var portrait = new Bitmap(720, 1280))
-    if (vision.Detect(portrait).Observation.Scene != "画幅不符") throw new InvalidDataException("Portrait image passed.");
-using (var cropped = new Bitmap(1279, 720))
-    if (vision.Detect(cropped).Observation.Scene != "画幅不符") throw new InvalidDataException("Cropped image passed.");
-if (args is [_, "--android-launcher", var adb, var address])
+var data = new GameData(Path.Combine(AppContext.BaseDirectory, "data"));
+foreach (var code in data.Stages.Keys)
 {
-    // This read-only test requires a disposable local Android system on its
-    // launcher. Never send taps or run tasks against a connected device.
+    var route = Route.CatalogEntry(code);
+    if (route.Title.Length == 0) throw new InvalidDataException($"Missing catalog entry for {code}");
+}
+Console.WriteLine($"Verified foreground, server and routing groups for {data.Stages.Count} stages.");
+
+if (args is ["--android-launcher", var adb, var address])
+{
     if (!address.StartsWith("127.0.0.1:", StringComparison.Ordinal))
         throw new ArgumentException("Use a loopback test emulator.");
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-    var settings = new DeviceSettings { Adb = Path.GetFullPath(adb), Address = address };
+    var settings = new DeviceSettings { Platform = "adb", Adb = Path.GetFullPath(adb), Address = address };
     settings.Validate();
     Device.PrepareAdb(settings, timeout.Token);
-    Console.WriteLine("Found test emulator.");
     try
     {
         Device.RequireGame(settings, 0, timeout.Token);
-        throw new InvalidDataException("Expected an Android launcher outside the game.");
+        throw new InvalidDataException("Expected Android launcher, not game.");
     }
     catch (InvalidOperationException e) when (e.Message.Contains("不在安卓前台"))
     {
-        Console.WriteLine("Non-game foreground correctly rejected.");
+        Console.WriteLine("Non-game Android foreground correctly rejected.");
     }
-    using var android = new MaaCore(engine, logDir, false);
-    android.ConnectAdb(adb, address);
-    var androidFrame = android.Capture(vision, timeout.Token).Observation;
-    Console.WriteLine($"Android {androidFrame.Width}x{androidFrame.Height}, {androidFrame.Scene}.");
-    if (androidFrame.Ready || androidFrame.Scene == "画幅不符")
-        throw new InvalidDataException("A 16:9 non-game screen was expected.");
+    using var launch = Device.Snapshot(settings, timeout.Token);
+    using var reader = new ScreenText();
+    var screen = GameScreen.Read(launch, reader, timeout.Token);
+    Console.WriteLine($"Android {launch.Width}x{launch.Height}: {screen.Title}");
+    if (screen.Entry || screen.Page == Page.WrongSize)
+        throw new InvalidDataException("Expected a 16:9 non-game screen.");
     return;
 }
-if (args is [_, "--package", var exe, var homeImage])
+if (args is ["--replay", var binary, var directory, var kind])
 {
-    using var home = new Bitmap(homeImage);
-    WindowReplay.Run(home, engine, logDir, vision, Path.GetFullPath(exe));
+    WindowReplay.Replay(data, Path.GetFullPath(binary), Path.GetFullPath(directory), kind);
     return;
 }
-if (args is [_, "--entries", var surface])
+if (args is ["--package", var executable])
 {
-    using var home = new Bitmap(surface);
-    WindowReplay.Run(home, engine, logDir, vision, testEntries: true);
+    WindowReplay.Preview(Path.GetFullPath(executable));
     return;
 }
-foreach (var file in args.Skip(1))
+if (args.Length != 0) throw new ArgumentException("Unrecognized Windows check.");
+using (var reader = new ScreenText())
 {
-    using var bitmap = new Bitmap(file);
-    var result = vision.Detect(bitmap);
-    Console.WriteLine($"{Path.GetFileName(file)} {result.Observation.Scene} " +
-        string.Join(' ', result.Observation.Evidence.Select(m => $"{m.Name}={m.Score}")));
+    foreach (var size in new[] { new Size(1280, 720), new Size(720, 1280), new Size(1279, 720), new Size(2560, 1080) })
+    {
+        using var blank = new Bitmap(size.Width, size.Height);
+        var screen = GameScreen.Read(blank, reader, CancellationToken.None);
+        if (screen.Entry || screen.Page != (size.Width == 1280 ? Page.Unknown : Page.WrongSize))
+            throw new InvalidDataException($"Invalid frame passed {size}.");
+    }
+    using var low = Boards.Stage(false, 2, 1);
+    using var multi = Boards.Stage(true, 122, 3);
+    using var wrong = Boards.Stage(true, 122, 1);
+    using var disabled = Boards.Stage(false, 122, 1);
+    using var other = Boards.Dialog("是否花费1至纯源石恢复理智");
+    using var net = Boards.Dialog("网络连接失败，请重新登录");
+    using var failed = Boards.Dialog("代理指挥失误，是否放弃本次作战");
+    using var result = Boards.Result();
+    var battle = new BattleReader(data, reader, new ItemIndex(Path.Combine(AppContext.BaseDirectory, "data"), data.Catalog), CancellationToken.None);
+    GameScreen Read(Bitmap b) => GameScreen.Read(b, reader, CancellationToken.None);
+    var off = battle.Check(Read(disabled), "1-7");
+    var on = battle.Check(Read(wrong), "1-7");
+    var shortRun = battle.Check(Read(low), "1-7");
+    if (off.Enabled || !on.Enabled || on.Sanity != 122 || on.Cost != 6 || shortRun.Sanity >= shortRun.Cost)
+        throw new InvalidDataException("Unexpected stage check.");
+    static void Reject(Action run)
+    {
+        try { run(); }
+        catch (InvalidOperationException) { return; }
+        catch (InvalidDataException) { return; }
+        throw new InvalidDataException("Unsafe action passed a visual check.");
+    }
+    Reject(() => battle.Check(Read(multi), "1-7"));
+    Reject(() => battle.Check(Read(wrong), "1-6"));
+    Reject(() => battle.ReadResult(Read(result), "1-7"));
+    foreach (var invalid in new[] { other, net, failed })
+        if (Read(invalid).Page != Page.Blocked) throw new InvalidDataException("Unexpected dialog decision.");
+    Console.WriteLine("Verified aspect ratio, sanity, multiplier, wrong map, auto state, incomplete result and stop dialogs.");
 }
-var data = new GameData(Path.Combine(AppContext.BaseDirectory, "data"));
-var step = new Run.StepResult(Step.Fight("1-7"), data, _ => { });
-void Signal(string body) => step.Accept(20003, JsonSerializer.Deserialize<JsonElement>(body));
-Signal("""{"what":"SanityBeforeStage","details":{"current_sanity":100,"max_sanity":130}}""");
-Signal("""{"what":"FightTimes","details":{"times_finished":0,"series":1,"sanity_cost":6}}""");
-Signal("""{"what":"StageDrops","details":{"stage":{"stageCode":"1-7"},"stars":3,"drops":[{"itemId":"30012","quantity":1}]}}""");
-Signal("""{"what":"FightTimes","details":{"times_finished":1,"finished":true}}""");
-step.Verify();
-if (step.Drop?.Items["30012"] != 1) throw new InvalidDataException("Callback settlement lost.");
-void RejectSignal<T>(string body) where T : Exception
-{
-    try { Signal(body); }
-    catch (T) { return; }
-    throw new InvalidDataException("Unexpectedly accepted signal " + body);
-}
-const string reward = """{"what":"StageDrops","details":{"stage":{"stageCode":"1-7"},"stars":3,"drops":[]}}""";
-RejectSignal<InvalidDataException>(reward);
-step = new(Step.Fight("1-7"), data, _ => { });
-RejectSignal<InvalidDataException>(reward);
-RejectSignal<InvalidDataException>("""{"what":"SanityBeforeStage","details":{}}""");
-Signal("""{"what":"SanityBeforeStage","details":{"current_sanity":2,"max_sanity":130}}""");
-RejectSignal<InvalidOperationException>("""{"what":"FightTimes","details":{"series":2,"sanity_cost":6}}""");
-RejectSignal<InvalidOperationException>("""{"what":"FightTimes","details":{"series":1,"sanity_cost":12}}""");
-Signal("""{"what":"FightTimes","details":{"series":1,"sanity_cost":6}}""");
-RejectSignal<InvalidDataException>(reward);
-step.Verify();
-if (!step.TooLittleSanity || step.Drop != null) throw new InvalidDataException("Expected an uncharged stop.");
-Console.WriteLine("Verified foreground, channel, sanity, multiplier and settlement checks.");
-if (args.Length == 2)
-{
-    using var background = new Bitmap(args[1]);
-    if (!vision.Detect(background).Observation.Ready) throw new InvalidDataException("Supply a CN home screen for window replay.");
-    WindowReplay.Run(background, engine, logDir, vision);
-    return;
-}
-using var core = new MaaCore(engine, logDir, false);
-Console.WriteLine($"MaaCore {core.Version}");
-foreach (var config in new[] { Step.Base, Step.Friends, Step.Award(new()), Step.Award(new() { SignIn = true }), Step.Depot, Step.Roster, Step.Home })
-    core.Append(config);
-foreach (var code in data.Stages.Keys) core.Append(Step.Fight(code));
-core.Stop();
-Console.WriteLine($"Native API accepted {data.Stages.Count} stages and 7 non-combat configurations. None started.");
+WindowReplay.Transport();

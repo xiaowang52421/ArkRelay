@@ -138,22 +138,9 @@ Check("friends second", session.Next(now) == Step.Friends);
 session.Finish(Step.Friends, null);
 var fight = session.Next(now)!;
 Check("fight after friends", fight == Step.Fight("1-7"));
-using (var doc = JsonDocument.Parse(fight.Parameters))
-{
-    var p = doc.RootElement;
-    Check("no refills", p.GetProperty("stone").GetInt32() == 0 && p.GetProperty("medicine").GetInt32() == 0
-        && p.GetProperty("medicine_expire_days").GetInt32() == 0);
-    Check("single run", p.GetProperty("times").GetInt32() == 1 && p.GetProperty("series").GetInt32() == 1);
-}
 Reject<InvalidOperationException>("no settlement", () => session.Finish(fight, null));
-JsonElement Parse(string json) => JsonSerializer.Deserialize<JsonElement>(json);
-var result = Parse("""{"stars":3,"cur_times":1,"stage":{"stageCode":"1-7"},"drops":[{"itemId":"30012","quantity":2}]}""");
-var drop = Settlement.Read(result, "1-7", data);
-Reject<InvalidDataException>("wrong stage", () => Settlement.Read(result, "1-6", data));
-Reject<InvalidDataException>("partial clear", () => Settlement.Read(Parse("""{"stars":2,"stage":{"stageCode":"1-7"},"drops":[]}"""),"1-7",data));
-Reject<InvalidDataException>("unexpected series", () => Settlement.Read(Parse("""{"stars":3,"cur_times":2,"stage":{"stageCode":"1-7"},"drops":[]}"""),"1-7",data));
-Reject<InvalidDataException>("unidentified drop", () => Settlement.Read(Parse("""{"stars":3,"stage":{"stageCode":"1-7"},"drops":[{"itemId":"","quantity":1}]}"""),"1-7",data));
-Reject<InvalidDataException>("unknown drop type", () => Settlement.Read(Parse("""{"stars":3,"stage":{"stageCode":"1-7"},"drops":[{"itemId":"30012","quantity":1,"dropType":"UNKNOWN_DROP"}]}"""),"1-7",data));
+Reject<InvalidOperationException>("wrong stage", () => session.Finish(fight, new("1-6", [])));
+var drop = new Settlement("1-7", new() { [Rock] = 2 });
 session.Finish(fight, drop);
 Check("goal reached after one fight", session.Spent == 6 && session.Runs == 1 && session.Profile.Stock[Rock] == 6);
 Check("preserve input snapshot", planProfile.Stock[Rock] == 4);
@@ -161,6 +148,16 @@ Check("claim last", session.Next(now)?.Kind == "Award");
 session.Finish(Step.Award(planProfile.Daily), null);
 Check("stop when ready", session.Next(now) == null);
 Reject<InvalidOperationException>("replayed settlement", () => session.Finish(fight, drop));
+var direct = new Session(data, planner, planProfile, startAtStage: true);
+Check("stage first on direct entry", direct.Next(now) == fight);
+direct.Finish(fight, drop);
+Check("base after direct run", direct.Next(now) == Step.Base);
+direct.Finish(Step.Base, null);
+Check("friends after direct run", direct.Next(now) == Step.Friends);
+direct.Finish(Step.Friends, null);
+Check("claims after direct run", direct.Next(now) == Step.Award(planProfile.Daily));
+direct.Finish(Step.Award(planProfile.Daily), null);
+Check("direct run stops when ready", direct.Next(now) == null && direct.Spent == 6);
 var shortSession = new Session(data, planner, planProfile with { Daily = planProfile.Daily with { Base = false, Friends = false } });
 Check("attempt on stocked profile", shortSession.Next(now) == Step.Fight("1-7"));
 shortSession.OutOfSanity();
@@ -168,12 +165,13 @@ Check("insufficient sanity still permits awards", shortSession.Next(now)?.Kind =
 shortSession.Finish(Step.Award(planProfile.Daily), null);
 Check("do not recharge", shortSession.Next(now) == null && shortSession.Spent == 0 && shortSession.Runs == 0);
 
-var scan = ScanResult.Parse(Parse("""{"done":true,"data":"{\"30012\":34,\"4003\":1800,\"not_planned\":6}"}"""), Step.Depot, data.Catalog);
+var scan = ScanResult.ImportStock("""{"30012":34,"4003":1800,"untracked":6}""", data.Catalog);
 var merged = scan.Merge(planProfile);
 Check("scan merges known inventory", merged.Stock[Rock] == 34 && merged.Stock[Catalog.Lmd] == 200 &&
-    !merged.StockConfirmed && merged.Pulls.Orundum == 1800 && !merged.Stock.ContainsKey("not_planned"));
-Reject<InvalidDataException>("partial scan", () => ScanResult.Parse(Parse("""{"done":false}"""), Step.Depot, data.Catalog));
-var roster = ScanResult.Parse(Parse("""{"done":true,"own_opers":[{"id":"char_002_amiya","elite":2,"level":55}]}"""), Step.Roster, data.Catalog);
+    !merged.StockConfirmed && merged.Pulls.Orundum == 1800 && !merged.Stock.ContainsKey("untracked"));
+Reject<InvalidDataException>("empty scan", () => ScanResult.ImportStock("{}", data.Catalog));
+Reject<InvalidDataException>("negative quantity", () => ScanResult.ImportStock("""{"30012":-1}""", data.Catalog));
+var roster = new ScanResult(null, new() { [Amiya] = new() { Elite = 2, Level = 55 } }, null, []);
 Check("preserve manually confirmed mastery", roster.Merge(skill).Roster[Amiya] is { Level: 55, Mastery: [0, 0, 2] });
 Check("profile roundtrip", Json.Write(Json.Read<Profile>(Json.Write(merged))) == Json.Write(merged));
 Check("reserve pulls", new PullRequest { Orundum = 1200, Tickets = 3, Reserve = 5 }.Forecast().Available == 0);

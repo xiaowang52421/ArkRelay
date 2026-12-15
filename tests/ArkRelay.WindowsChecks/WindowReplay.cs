@@ -9,6 +9,8 @@ internal static class WindowReplay
     // windows. Keep this non-activating surface behind the other windows.
     private sealed class ReplaySurface(Bitmap source) : Form
     {
+        internal Bitmap Frame = source;
+        protected override void OnPaintBackground(PaintEventArgs e) => e.Graphics.DrawImage(Frame, ClientRectangle);
         public int DragMessages { get; private set; }
         protected override bool ShowWithoutActivation => true;
         [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -26,7 +28,7 @@ internal static class WindowReplay
             if (m.Msg is 0x317 or 0x318)
             {
                 using var g = Graphics.FromHdc(m.WParam);
-                g.DrawImage(source, ClientRectangle);
+                g.DrawImage(Frame, ClientRectangle);
                 m.Result = 1;
             }
             else base.WndProc(ref m);
@@ -83,112 +85,179 @@ internal static class WindowReplay
         playback!.GetAwaiter().GetResult();
     }
 
-    public static void Run(Bitmap image, string path, string logDir, Vision vision,
-        string? executable = null, bool testEntries = false)
+    private sealed record Cue(Bitmap Image, Rectangle Target);
+    private static Cue Click(Bitmap image, int x, int y, int radius = 32) =>
+        new(image, new(x - radius, y - radius, 2 * radius + 1, 2 * radius + 1));
+    private static Cue Done(Bitmap image) => new(image, Rectangle.Empty);
+    private static readonly DeviceSettings Pc = new() { Platform = "pc", FollowPointer = false };
+
+    public static void Preview(string executable)
     {
-        using var window = new ReplaySurface(image)
-        {
-            Text = executable == null ? "ArkRelay test surface" : "明日方舟",
-            FormBorderStyle = FormBorderStyle.None,
-            ShowInTaskbar = false,
-            StartPosition = FormStartPosition.Manual,
-            Location = new Point(40, 40),
-            ClientSize = new Size(1280, 720),
-            BackgroundImage = image,
-            BackgroundImageLayout = ImageLayout.Stretch,
-            AutoScaleMode = AutoScaleMode.None
-        };
-        Task? playback = null;
-        window.Shown += (_, _) =>
-        {
-            var hwnd = window.Handle;
-            playback = Task.Run(() =>
-            {
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(50));
-                if (executable != null)
-                {
-                    if (Device.GameWindow() != hwnd) throw new InvalidOperationException("Wrong test window.");
-                    CheckWorker(executable, path, timeout.Token).GetAwaiter().GetResult();
-                    return;
-                }
-                using var core = new MaaCore(path, logDir, true);
-                core.AttachWindow(hwnd);
-                Console.WriteLine("Attached to the local test window.");
-                var screen = core.Capture(vision, timeout.Token);
-                var result = screen.Observation;
-                Console.WriteLine($"{result.Width}x{result.Height} {result.Scene} ({result.Evidence.Length})");
-                if (!result.Ready)
-                {
-                    File.WriteAllBytes(Path.Combine(logDir, "failed-replay.jpg"), Convert.FromBase64String(screen.Jpeg));
-                    throw new InvalidDataException("Window capture is not ready.");
-                }
-                var signals = new List<int>();
-                for (int i = 0; i < 2; i++)
-                    core.Run(Step.Home, (id, _) => signals.Add(id), () => timeout.Token.ThrowIfCancellationRequested(), timeout.Token);
-                Console.WriteLine($"Successive MAA read-only home checks passed: {string.Join(',', signals)}");
-                if (testEntries) CheckEntries(window, core, result, timeout.Token);
-            });
-            playback.ContinueWith(_ => window.BeginInvoke(window.Close), TaskScheduler.Default);
-        };
-        Application.Run(window);
-        playback!.GetAwaiter().GetResult();
+        var game = new GameData(Path.Combine(AppContext.BaseDirectory, "data"));
+        VerifyWindow(executable, game, new("preview", Pc), new(), [Done(Boards.Home())], "preview");
     }
 
-    // Dispatch through the real engine only to our own form's handle.
-    // Win32Controller may send a lone release after moving during a screenshot.
-    // Stop at the first button-down and compare to the independent
-    // matcher's location. There is no game process in this test.
-    private static void CheckEntries(ReplaySurface window, MaaCore core, Observation home, CancellationToken token)
+    public static void Replay(GameData data, string executable, string directory, string kind)
     {
-        (Step Task, string Anchor)[] targets =
-        [
-            (Step.Base, "基建"), (Step.Friends, "好友"), (Step.Award(new()), "任务"),
-            (Step.Fight("1-7"), "终端"), (Step.Roster, "干员"), (Step.Depot, "仓库")
-        ];
-        foreach (var (task, anchor) in targets)
+        Bitmap Shot(string name) => new(Path.Combine(directory, name + ".png"));
+        Bitmap Home() => Shot("home");
+        Cue[] frames = kind switch
         {
-            var match = home.Evidence.Single(e => e.Name == anchor);
-            var expected = new Rectangle(match.X, match.Y, match.Width, match.Height);
-            using var pressed = CancellationTokenSource.CreateLinkedTokenSource(token);
-            pressed.CancelAfter(TimeSpan.FromSeconds(7));
-            Point? hit = null;
-            void Clicked(object? sender, MouseEventArgs e)
+            "daily" =>
+            [
+                Click(Home(), 980, 606),
+                Click(Boards.Base(true), 1204, 90),
+                Click(Boards.Pending(), 259, 686),
+                Click(Shot("base"), 45, 38),
+                Click(Shot("leave"), 854, 487),
+                Click(Home(), 394, 573),
+                Click(Shot("friends"), 1085, 171),
+                Click(Shot("limit"), 45, 38),
+                Click(Shot("friends"), 45, 38),
+                Click(Home(), 970, 162),
+                Click(Shot("terminal"), 1124, 598),
+                Click(Boards.Stage(false, 122, 1), 1068, 592),
+                Click(Boards.Stage(true, 122, 1), 1183, 655),
+                Click(Shot("team"), 1104, 525),
+                Click(Shot("result"), 661, 441),
+                Click(Boards.Stage(true, 116, 1), 45, 38),
+                Click(Shot("terminal"), 45, 38),
+                Click(Home(), 757, 583),
+                Click(Shot("tasks"), 1057, 120),
+                Click(Shot("received"), 118, 589),
+                Click(Boards.Tasks(false), 796, 33),
+                Click(Boards.Tasks(true), 45, 38),
+                Done(Home())
+            ],
+            "scan" =>
+            [
+                Click(Home(), 992, 337),
+                Click(Shot("roster"), 494, 494),
+                Click(Shot("roster2"), 494, 494),
+                Click(Shot("roster2"), 45, 38),
+                Click(Home(), 1196, 622),
+                Click(Shot("depot"), 556, 40),
+                Click(Shot("depot"), 1023, 40),
+                Click(Shot("stock"), 494, 494),
+                Click(Shot("stock2"), 494, 494),
+                Done(Shot("stock2"))
+            ],
+            "short" => [Done(Boards.Stage(true, 2, 1))],
+            "stop" =>
+            [
+                Click(Boards.Stage(true, 122, 1), 1183, 655),
+                Click(Shot("team"), 1104, 525),
+                Done(Boards.Dialog("网络连接失败，请重新登录"))
+            ],
+            _ => throw new ArgumentException("Use daily, scan, short or stop.")
+        };
+        var profile = new Profile
+        {
+            StockConfirmed = true,
+            MaterialGoals = new() { ["30012"] = 1 },
+            Daily = new()
             {
-                if (e.Button != MouseButtons.Left) throw new InvalidDataException("Non-left click.");
-                hit = e.Location;
-                pressed.Cancel();
+                Mode = "goal", Allowed = ["1-7"], Budget = 24, MaxRuns = 4,
+                Base = kind == "daily", Friends = kind == "daily", Award = kind == "daily"
             }
-            window.Invoke(() => window.MouseDown += Clicked);
-            try
+        };
+        VerifyWindow(executable, data, new(kind == "scan" ? "scan" : "daily", Pc), profile, frames, kind);
+    }
+
+    private static void VerifyWindow(string executable, GameData data, RunRequest request, Profile initial, Cue[] frames, string kind)
+    {
+        using var surface = new ReplaySurface(frames[0].Image)
+        {
+            Text = "明日方舟", FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false,
+            StartPosition = FormStartPosition.Manual, Location = new Point(35, 35),
+            ClientSize = new Size(1280, 720), AutoScaleMode = AutoScaleMode.None
+        };
+        int current = 0;
+        string? badClick = null;
+        surface.MouseUp += (_, e) =>
+        {
+            var cue = frames[current];
+            Console.WriteLine($"Input {current + 1} at {e.X}, {e.Y}");
+            if (!cue.Target.Contains(e.Location))
             {
-                core.Run(task, (_, _) => { }, token.ThrowIfCancellationRequested, pressed.Token);
-                throw new InvalidOperationException($"Unexpected completion before clicking {anchor}.");
+                badClick = $"Unexpected input {current + 1} at {e.Location}, expected {cue.Target}.";
+                return;
             }
-            catch (OperationCanceledException) when (hit.HasValue && !token.IsCancellationRequested)
+            surface.Frame = frames[++current].Image;
+            surface.Refresh();
+        };
+        Task? playback = null;
+        var home = Directory.CreateTempSubdirectory("ArkRelay-Replay-");
+        try
+        {
+            var files = new LocalFiles(home.FullName);
+            files.SaveProfile(initial, data);
+            surface.Shown += (_, _) =>
             {
-                if (!expected.Contains(hit.Value))
-                    throw new InvalidDataException($"Wrong {anchor} click at {hit}, expected {expected}.");
-                Console.WriteLine($"{anchor}: click within detected bounds.");
-            }
-            finally { window.Invoke(() => window.MouseDown -= Clicked); }
+                nint hwnd = surface.Handle;
+                playback = Task.Run(async () =>
+                {
+                    if (Device.GameWindow() != hwnd) throw new InvalidOperationException("Unexpected game window.");
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+                    var notices = await Worker(executable, files, request, timeout.Token);
+                    if (badClick != null) throw new InvalidDataException(badClick);
+                    if (current != frames.Length - 1) throw new InvalidDataException($"Stopped at input {current + 1}.");
+                    var profile = files.ReadProfile(data);
+                    var last = notices.Last();
+                    if (kind == "stop")
+                    {
+                        if (last.Kind != "error" || !last.Text.Contains("手动处理") || profile.StockConfirmed)
+                            throw new InvalidDataException("Interrupted fight incorrectly accounted.");
+                    }
+                    else if (last.Kind != "done") throw new InvalidDataException(last.Text);
+                    else if (kind == "preview")
+                    {
+                        var obs = notices.Single(x => x.Kind == "frame").Frame!.Observation;
+                        if (!obs.Ready || obs.Evidence.Length != 7 || notices.Any(x => x.Kind == "step"))
+                            throw new InvalidDataException("Packaged preview failed.");
+                    }
+                    else if (kind == "scan")
+                    {
+                        var scan = notices.Single(x => x.Kind == "scan").Scan!;
+                        if (scan.Roster?.Count < 15 || scan.Roster == null || scan.Stock?["30012"] != 39 ||
+                            scan.Orundum != 98000 || profile.Stock.Count != 0)
+                            throw new InvalidDataException("Incorrect or unconfirmed scan persisted.");
+                    }
+                    else if (kind == "daily")
+                    {
+                        if (last.Runs != 1 || last.Spent != 6 || profile.Stock.GetValueOrDefault("30012") != 1 ||
+                            !profile.StockConfirmed || notices.Count(n => n.Kind == "settled") != 1 ||
+                            notices.Count(n => n.Kind == "finished") != 4)
+                            throw new InvalidDataException("Unexpected daily plan or settlement.");
+                    }
+                    else if (kind == "short" && (last.Runs != 0 || last.Spent != 0 || !profile.StockConfirmed))
+                        throw new InvalidDataException("Incorrect low-sanity stop.");
+                    Console.WriteLine($"Verified {kind}: {current} inputs to the test window.");
+                });
+                playback.ContinueWith(_ => surface.BeginInvoke(surface.Close), TaskScheduler.Default);
+            };
+            Application.Run(surface);
+            playback!.GetAwaiter().GetResult();
+        }
+        finally
+        {
+            foreach (var cue in frames) cue.Image.Dispose();
+            home.Delete(true);
         }
     }
 
-    private static async Task CheckWorker(string executable, string engine, CancellationToken token)
+    private static async Task<List<Notice>> Worker(string executable, LocalFiles files, RunRequest command, CancellationToken token)
     {
-        var home = Directory.GetParent(engine)!.FullName;
-        if (new LocalFiles(home).Engine != Path.TrimEndingDirectorySeparator(engine))
-            throw new InvalidOperationException("Use the original MAA-<version> folder inside a test home.");
         var start = new ProcessStartInfo(executable, "--worker")
         {
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true,
             StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8,
-            Environment = { ["ARKRELAY_HOME"] = home }
+            Environment = { ["ARKRELAY_HOME"] = files.Home }
         };
         using var process = Process.Start(start)!;
         try
         {
-            await process.StandardInput.WriteLineAsync(Json.Write(new RunRequest("preview", new() { Platform = "pc" })));
+            await process.StandardInput.WriteLineAsync(Json.Write(command));
             await process.StandardInput.FlushAsync(token);
             var notices = new List<Notice>();
             while (await process.StandardOutput.ReadLineAsync(token) is { } line)
@@ -196,14 +265,13 @@ internal static class WindowReplay
                 const string prefix = "@arkrelay ";
                 if (!line.StartsWith(prefix, StringComparison.Ordinal)) continue;
                 var notice = Json.Read<Notice>(line[prefix.Length..]);
-                if (notice.Kind == "error") throw new InvalidOperationException(notice.Text);
+                Console.WriteLine($"{notice.Kind}: {notice.Text}");
                 notices.Add(notice);
             }
             await process.WaitForExitAsync(token);
-            var match = notices.Single(x => x.Kind == "frame").Frame!.Observation;
-            if (!match.Ready || process.ExitCode != 0 || notices.Last().Kind != "done" || notices.Any(x => x.Kind == "step"))
-                throw new InvalidDataException("The packaged preview did not complete read-only.");
-            Console.WriteLine($"Packaged read-only preview found {match.Evidence.Length} home controls.");
+            if (process.ExitCode != 0 && notices.LastOrDefault()?.Kind != "error")
+                throw new InvalidDataException($"Worker exit {process.ExitCode}.");
+            return notices;
         }
         finally
         {

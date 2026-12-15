@@ -5,8 +5,8 @@ using ArkRelay.Core;
 
 namespace ArkRelay;
 
-// MaaCore owns process-wide DLL state. A fresh child isolates crashes and
-// resource layers, and lets the main window stop a hung native connection.
+// OCR sessions and device I/O run in a child so a stalled capture or a
+// native inference failure cannot lock the desktop window.
 internal static class Worker
 {
     private static readonly UTF8Encoding Utf8 = new(false);
@@ -90,13 +90,13 @@ internal static class Worker
             if (process.ExitCode != 0 || terminal?.Kind != "done")
             {
                 string detail = (await errors).Trim();
-                throw new IOException($"任务进程意外结束（{process.ExitCode}），请检查引擎日志。{detail[..Math.Min(240, detail.Length)]}");
+                throw new IOException($"任务进程意外结束（{process.ExitCode}），请检查设备连接和发行包完整性。{detail[..Math.Min(240, detail.Length)]}");
             }
             report(terminal);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
-            throw new TimeoutException("超过 100 秒没有收到引擎消息，已结束任务进程。");
+            throw new TimeoutException("超过 100 秒没有收到任务进度，已结束任务进程。");
         }
         finally
         {

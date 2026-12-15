@@ -7,7 +7,7 @@ namespace ArkRelay.Engine;
 
 internal sealed record DeviceSettings
 {
-    public string Platform { get; init; } = "adb";
+    public string Platform { get; init; } = "pc";
     public string Address { get; init; } = "127.0.0.1:16384";
     public string Adb { get; init; } = "";
     public string Client { get; init; } = "Official";

@@ -1,13 +1,12 @@
 # 第三方组件与数据
 
-舟策由社区独立开发，与鹰角网络、MAA Team、企鹅物流数据统计没有隶属或合作关系。[舟策源码](https://github.com/xiaowang52421/ArkRelay)按 [AGPL-3.0-only](LICENSE) 提供。每个发布版对应仓库的同名标签，构建脚本位于 `tools/`。
+舟策由社区独立开发，与鹰角网络、企鹅物流数据统计没有隶属或合作关系。[舟策源码](https://github.com/xiaowang52421/ArkRelay)按 [AGPL-3.0-only](LICENSE) 提供。每个发布版对应仓库的同名标签，构建脚本位于 `tools/`。
 
 ## 运行组件
 
 - Windows 包内附 .NET 10 运行时与 Windows Desktop 组件，来自 [dotnet/runtime](https://github.com/dotnet/runtime) 与 [dotnet/windowsdesktop](https://github.com/dotnet/windowsdesktop)，采用 MIT 许可。相应许可和第三方声明在发行包的 `licenses/`。
 - [Microsoft Edge WebView2 SDK](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4402.50) 1.0.4402.50 提供 Windows UI 桥接，SDK 许可和声明在发行包的 `licenses/`。系统 WebView2 Runtime 需单独具备。
 - 安装程序使用 [NSIS](https://nsis.sourceforge.io/Download) 3.13 构建。安装器及压缩组件的许可见 `licenses/NSIS-COPYING.txt`。
-- 识别和执行使用 MAA Team 的 [MaaAssistantArknights v6.23.4](https://github.com/MaaAssistantArknights/MaaAssistantArknights/tree/v6.23.4)，遵循 [AGPL-3.0](https://github.com/MaaAssistantArknights/MaaAssistantArknights/blob/v6.23.4/LICENSE) 与上游[使用条款](https://github.com/MaaAssistantArknights/MaaAssistantArknights/blob/v6.23.4/terms-of-service.md)。舟策的公开发行包不捆绑 MaaCore 或其模板，用户可通过设置页下载或导入官方原版 ZIP。
 - [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools?hl=zh-cn) 由用户自行提供。舟策只调用所选工具，不分发 ADB。
 - [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.31.1 在本机执行 CPU 推理，采用 MIT 许可。其许可与第三方声明在发行包 `licenses/` 中。
 - 中文文字检测和识别使用 [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) 的 PP-OCRv4 模型，由 [RapidOCR](https://github.com/RapidAI/RapidOCR) 转为 ONNX。构建时从 [rapidocr-onnxruntime 1.4.4](https://pypi.org/project/rapidocr-onnxruntime/1.4.4/) 取出原始权重，校验包和两个模型的 SHA-256，见 [TextModels.targets](tools/TextModels.targets)。模型按 [Apache-2.0](licenses/Apache-2.0.txt) 分发。发行包不需要 Python。

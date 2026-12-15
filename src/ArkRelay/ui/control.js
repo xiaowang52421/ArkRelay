@@ -12,17 +12,17 @@ function settingsPage() {
       <datalist id="ports">${options(['127.0.0.1:16384','127.0.0.1:5555','127.0.0.1:62001'].map(x=>[x,x]),'')}</datalist>
       <div id="devices"></div><p class="hint">模拟器请打开 ADB 调试并核对端口。安卓手机请通过 USB 连接，授权后刷新设备。</p>
     </div>
-    <div id="win"><div class="callout">${icon('monitor')}请打开一个标题为“明日方舟”的游戏窗口，不要最小化。执行时识别引擎可能会临时移动游戏窗口。</div>
-      <p class="hint">采用窗口截图和后台消息控制。如画面全黑，请先确认游戏与舟策权限一致，并尝试窗口模式。</p></div>
+    <div id="win"><div class="callout">${icon('monitor')}请使用窗口模式，保留一个标题为“明日方舟”的窗口，保持可见。</div>
+      ${check('操作时短暂对齐鼠标指针','followPointer',d.followPointer)}
+      <p class="hint">舟策只向绑定的窗口发送操作。开启对齐时，点击后会还原指针。检测到手动移动时会中止。如果画面全黑，请检查两边的权限等级。</p></div>
     <div class="inline">${btn('保存连接','saveDevice','check','primary')}${btn('保存并识别','run','scan','','preview')}</div>
   </form><div class="stack">
-    <div class="card">${heading('识别引擎',view.installed?tag('已安装','good'):tag('未安装','warm'),`MaaAssistantArknights ${version} · Windows x64`)}
-      ${view.installed?`<p>可以读取游戏画面或从截图测试识别。扫描档案与托管需要实际操作游戏。</p><div class="inline">${btn('测试截图','image','image')}${btn('扫描档案','run','scan','','scan')}</div>`:`<p>从官方 GitHub 下载约 282 MB，或导入同版本原始 ZIP。安装前会校验 SHA-256。</p>
-      <div class="inline">${btn('下载安装','install','down','primary','download')}${btn('导入 ZIP','install','folder','','file')}</div>`}
-      <div class="lower">${btn('MAA 官方发布页','open','external','link','maa')}${btn('使用条款','open','','link','terms')}</div></div>
+    <div class="card">${heading('本地识别',tag('已内置','good'),`舟策 ${esc(version)} · Windows x64`)}
+      <p>无需连接游戏，也可以用截图更新档案。请选择同一账号的干员列表和仓库原图，支持多张。合并前可以核对每项变化。</p>
+      <div class="inline">${btn('从截图读档','run','image','primary','images')}${btn('检查单张画面','image','scan')}</div></div>
     <div class="card">${heading('档案管理',tag('仅存本机'))}<p>导出包含养成、库存和托管设置，不含连接信息、截图与执行记录。</p><div class="inline">${btn('导出档案','export','down')}${btn('导入档案','import','up','','profile')}</div></div>
     </div></div>
-    <div class="card fine"><b>数据位置</b><p class="path-value">${esc(view.home)}</p><p>舟策是独立社区工具，使用开源 MaaCore 执行识别与操作。请在开始前确认渠道与账号一致。执行日志可能包含游戏画面，分享前请检查隐私信息。</p></div>`;
+    <div class="card fine"><b>数据位置</b><p class="path-value">${esc(view.home)}</p><p>识别与规划都在本机完成。截图只在内存中处理，历史记录仅保存步骤和结算摘要。请先核对当前账号。</p></div>`;
 }
 function bindSettings() {
   const form=$('#deviceForm'),f=form.elements;
@@ -33,7 +33,7 @@ function bindSettings() {
 }
 function readDevice() {
   const f=$('#deviceForm').elements;
-  return {...view.device,client:f.client.value,address:f.address.value.trim(),platform:f.platform.value};
+  return {...view.device,client:f.client.value,address:f.address.value.trim(),platform:f.platform.value,followPointer:f.followPointer.checked};
 }
 async function configure() {
   view=await call('device',readDevice());frame=null;
@@ -58,7 +58,7 @@ function onNotice(n) {
   if(n.kind==='scan') pendingScan=n.scan;
   if(n.kind==='frame') {
     frame=n.frame;
-    frameSource='实时截取 '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
+    frameSource=n.activity==='images'?'导入截图':'实时截取 '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
     if($('#progressFrame'))$('#progressFrame').innerHTML=frameHtml(frame);
     return;
   }
@@ -70,12 +70,12 @@ function onNotice(n) {
   entry.textContent=`${label}　${n.text}${n.runs?`　${n.runs} 局 · ${n.spent} 理智`:''}`;
   $('#progressLog').prepend(entry);
 }
-const runNames={preview:'识别画面',daily:'开始托管',scan:'扫描干员和仓库',roster:'扫描干员',depot:'扫描仓库'};
+const runNames={images:'从截图读档',preview:'识别画面',daily:'开始托管',scan:'扫描干员和仓库',roster:'扫描干员',depot:'扫描仓库'};
 async function start(mode) {
+  if(mode==='images'){await perform(mode);return;}
   if(page==='settings')await configure();
   else view=await call('refresh');
   render();
-  if(!view.installed){actionsMap.page('settings');toast('请先安装识别引擎。');return;}
   if(view.device.platform==='adb'&&!view.device.adb){actionsMap.page('settings');toast('请先选择 adb.exe。');return;}
   if(mode==='preview'){await perform(mode);return;}
   const d=view.profile.daily,plan=view.plan;
@@ -90,18 +90,20 @@ async function start(mode) {
     }
     list=enabled.map(([key,title,info])=>`<div class="line">${icon(key)}<div class="grow"><b>${esc(title)}</b><p>${esc(info)}</p></div></div>`).join('')+
       `<div class="callout">${icon('info')}<span>${plan.next?`第一局 ${esc(plan.next)}　`:''}${esc(plan.reason)} 不使用理智药或源石。</span></div>`;
-  }else list=`<p>引擎会在游戏内打开${{roster:'干员列表',depot:'仓库',scan:'干员列表和仓库'}[mode]}并翻页。识别完成后，你可以先查看结果，再决定是否合并到当前档案。</p>`;
+  }else list=`<p>舟策会在游戏内打开${{roster:'干员列表',depot:'仓库',scan:'干员列表和仓库'}[mode]}并翻页。识别完成后，你可以先查看结果，再决定是否合并到当前档案。</p>`;
   modal(runNames[mode],`<div class="operator-top">${icon('monitor',22)}<b>${deviceLabel()}</b>${view.device.platform==='adb'?tag(view.device.address):''}</div>${list}
-    <p class="hint">请确认当前账号与档案一致，游戏停在主界面。执行期间请勿操作游戏。可按 Esc 停止发送操作。</p>`,cancel()+btn('确认执行','perform','play','primary',mode));
+    <p class="hint">请核对账号，从主界面开始。${mode==='daily'&&plan.next?'也可直接打开 '+esc(plan.next)+' 的详情页，设为代理 ×1。此时会先作战，再处理其他日常。':''}执行期间请勿操作游戏，按 Esc 可停止发送操作。</p>`,cancel()+btn('确认执行','perform','play','primary',mode));
 }
 async function perform(mode) {
   frame=null;pendingScan=null;
   progress(runNames[mode],true);
   try {
-    view=await call('run',mode);
+    const result=await call('run',mode);
+    if(!result){busy=false;closeDialog();return;}
+    view=result;
   }catch(error){
     busy=false;closeDialog();view=await call('refresh');render();
-    modal('执行已停止',`${frame?frameHtml(frame):''}<p class="error-text">${esc(error.message)}</p><p class="hint">已确认的结算保留在本地。游戏中的当前作战可能仍会继续，请核对后再操作。</p>`,btn('连接设置','goSettings','settings')+btn('知道了','close','','primary'),frame?'wide':'normal');
+    modal('执行已停止',`${frame?frameHtml(frame):''}<p class="error-text">${esc(error.message)}</p><p class="hint">${mode==='images'?'本次识别没有更改档案。':'已确认的结算保留在本地。游戏中的当前作战可能仍会继续，请核对后再操作。'}</p>`,(mode==='images'?'':btn('连接设置','goSettings','settings'))+btn('知道了','close','','primary'),frame?'wide':'normal');
     return;
   }finally {busy=false;}
   closeDialog();render();
@@ -149,13 +151,6 @@ Object.assign(actionsMap,{
   image:async()=>{
     const result=await call('image');
     if(result){frame=result;frameSource='导入截图';showFrame();}
-  },
-  install:async key=>{
-    progress('安装识别引擎',false);
-    try {view=await call('install',key);}
-    finally {busy=false;closeDialog();}
-    render();
-    if(view.installed)toast('识别引擎已安装');
   },
   export:async()=>{if(await call('export'))toast('已导出本地档案');},
   import:async key=>{

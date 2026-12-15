@@ -24,17 +24,14 @@ internal sealed class BattleReader(GameData data, ScreenText text, ItemIndex ite
         if (control == null || !Stars(screenImage, false))
             throw new InvalidOperationException("无法确认三星代理资格。请先通关并保存代理，关闭浮层。");
         var start = screen.Require("开始行动");
-        if (screenImage.Fraction(new(1051, start.Y - 18, 69, 35),
-            (r, g, b) => b > 125 && g > 75 && b - r > 78) < .61)
-            throw new InvalidOperationException("开始行动按钮被遮挡或不可用。");
         var label = screen.In(1092, 5, 1278, 77, .81)
             .SingleOrDefault(t => Regex.IsMatch(t.Value, @"\A[0-9]{1,3}/[0-9]{1,4}\z"));
         var cost = screen.In(1110, start.Y + 14, 1278, 720, .83)
-            .SingleOrDefault(t => Regex.IsMatch(t.Value, @"\A-[0-9]{1,2}\z"));
+            .SingleOrDefault(t => Regex.IsMatch(t.Value, @"\A-?[0-9]{1,2}\z"));
         if (label == null || cost == null)
             throw new InvalidDataException("未读到当前理智或关卡消耗，请关闭帧率显示等遮挡。");
         int sanity = int.Parse(label.Value.Split('/')[0]);
-        int ap = int.Parse(cost.Value.AsSpan(1));
+        int ap = int.Parse(cost.Value.TrimStart('-'));
         var checks = text.Read(screenImage, [
             new(1123, 18, 146, 41), new(1003, control.Y - 16, 32, 32),
             new(1162, start.Y + 18, 76, 25)
@@ -42,8 +39,11 @@ internal sealed class BattleReader(GameData data, ScreenText text, ItemIndex ite
         if (checks[0].Score < .75 || !checks[0].Value.StartsWith(sanity + "/", StringComparison.Ordinal))
             throw new InvalidDataException("两次读取的当前理智不一致。");
         if (ap != data.Stages[requested].Ap || checks[1].Score < .9 || checks[1].Value != "1" ||
-            checks[2].Score < .8 || checks[2].Value != cost.Value)
+            checks[2].Score < .8 || checks[2].Value != "-" + ap)
             throw new InvalidOperationException($"请将 {requested} 设为单局 ×1。应消耗 {data.Stages[requested].Ap} 理智，画面显示 {ap}。");
+        if (sanity >= ap && screenImage.Fraction(new(1051, start.Y - 18, 69, 35),
+            (r, g, b) => b > 125 && g > 75 && b - r > 78) < .61)
+            throw new InvalidOperationException("开始行动按钮被遮挡或不可用。");
 
         var toggleArea = new Rectangle(1080, control.Y - 15, 43, 30);
         bool enabled = screenImage.Fraction(toggleArea, (r, g, b) => b > 150 && g > 96 && b - r > 70) > .43;
