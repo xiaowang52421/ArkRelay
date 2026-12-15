@@ -107,6 +107,12 @@ Check("claim last", session.Next(now)?.Kind == "Award");
 session.Finish(Step.Award(planProfile.Daily), null);
 Check("stop when ready", session.Next(now) == null);
 Reject<InvalidOperationException>("replayed settlement", () => session.Finish(fight, drop));
+var shortSession = new Session(data, planner, planProfile with { Daily = planProfile.Daily with { Base = false, Friends = false } });
+Check("attempt on stocked profile", shortSession.Next(now) == Step.Fight("1-7"));
+shortSession.OutOfSanity();
+Check("insufficient sanity still permits awards", shortSession.Next(now)?.Kind == "Award");
+shortSession.Finish(Step.Award(planProfile.Daily), null);
+Check("do not recharge", shortSession.Next(now) == null && shortSession.Spent == 0 && shortSession.Runs == 0);
 
 var scan = ScanResult.Parse(Parse("""{"done":true,"data":"{\"30012\":34,\"4003\":1800,\"not_planned\":6}"}"""), Step.Depot, data.Catalog);
 var merged = scan.Merge(planProfile);

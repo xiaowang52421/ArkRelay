@@ -115,6 +115,7 @@ public sealed class Session(GameData data, Planner planner, Profile initial)
     private Step? _pending;
     private bool _started;
     private bool _claimed;
+    private bool _outOfSanity;
     public Profile Profile { get; private set; } = initial;
     public int Spent { get; private set; }
     public int Runs { get; private set; }
@@ -132,14 +133,21 @@ public sealed class Session(GameData data, Planner planner, Profile initial)
         }
         if (_before.Count > 0) return _pending = _before.Dequeue();
         var plan = planner.Build(Profile, now, Spent, Runs);
-        Reason = plan.Reason;
-        if (plan.Next != null && !_claimed) return _pending = Step.Fight(plan.Next);
+        Reason = _outOfSanity ? "当前理智不足，已停止作战。" : plan.Reason;
+        if (plan.Next != null && !_claimed && !_outOfSanity) return _pending = Step.Fight(plan.Next);
         if ((daily.Award || daily.SignIn) && !_claimed)
         {
             _claimed = true;
             return _pending = Step.Award(daily);
         }
         return null;
+    }
+
+    public void OutOfSanity()
+    {
+        if (_pending?.Code == null) throw new InvalidOperationException("非作战任务不能结算理智。");
+        _pending = null;
+        _outOfSanity = true;
     }
 
     public void Finish(Step step, Settlement? drop)
