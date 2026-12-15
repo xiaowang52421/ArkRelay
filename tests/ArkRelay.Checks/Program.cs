@@ -69,6 +69,16 @@ var plan = planner.Build(planProfile, now);
 Check("combine direct and crafted demand", plan.Missing.Single() is { Id: Rock, Gap: 2 });
 Check("crafting charged once", plan.Crafts.Single() is { Id: "30013", Quantity: 1, Lmd: 200 });
 Check("allowed farming", plan.Next == "1-7" && plan.Choices[0].Rate > 1);
+var sugar = planProfile with { MaterialGoals = new() { ["30021"] = 10 } };
+var sugarPlan = planner.Build(sugar, now);
+Check("never farm 1-7 just for sugar", sugarPlan.Next == null && sugarPlan.Choices.All(c => c.Code != "1-7"));
+Check("suggest useful locked stages", sugarPlan.Choices.Length > 0 && !sugarPlan.Choices[0].Allowed);
+var mixed = sugar with { MaterialGoals = new() { [Rock] = 6, ["30021"] = 10 } };
+var rockThenStop = planner.Build(mixed, now);
+Check("prioritize useful yield", rockThenStop.Next == "1-7" && rockThenStop.Choices[0].Item == Rock);
+Check("stop for unselected gaps", planner.Build(mixed with { Stock = new() { [Rock] = 6 } }, now).Next == null);
+Check("stock estimates unaffected by permissions",
+    rockThenStop.Missing.SequenceEqual(planner.Build(mixed with { Daily = new() }, now).Missing));
 Check("insufficient budget", planner.Build(planProfile, now, spent: 25).Next == null);
 Check("run limit", planner.Build(planProfile, now, runs: 5).Next == null);
 Check("unverified stock", planner.Build(planProfile with { StockConfirmed = false }, now).Next == null);

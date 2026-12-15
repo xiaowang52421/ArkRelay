@@ -72,7 +72,7 @@ function todayPage() {
   return `<div class="dash">${hero}${connection}${tasks}${goalsBody}</div>${view.history.length?`<div class="card recent">${heading('最近执行',goto('全部记录','history'))}${historyRows(3)}</div>`:''}`;
 }
 function historyRows(max) {
-  const types={step:['执行中',''],done:['已结束','good'],error:['中断','bad'],stopped:['已停止','warm'],settled:['已结算','good'],finished:['已完成','good']};
+  const types={step:['已开始',''],done:['已结束','good'],error:['中断','bad'],stopped:['已停止','warm'],settled:['已结算','good'],finished:['已完成','good']};
   return view.history.slice(0,max).map(r=>`<div class="line log"><time>${time(r.at)}</time>${tag(...types[r.kind])}<span class="grow">${esc(r.text)}</span>${r.runs?`<small>${r.runs} 局 · ${r.spent} 理智</small>`:''}</div>`).join('');
 }
 function historyPage() {

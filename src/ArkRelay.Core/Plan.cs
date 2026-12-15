@@ -12,6 +12,7 @@ public sealed class Planner
     private readonly Catalog _catalog;
     private readonly Dictionary<string, Stage> _stages;
     private readonly Dictionary<string, Dictionary<string, double>> _yields = [];
+    private readonly Dictionary<string, (string Code, double Unit)> _farm = [];
     private readonly Dictionary<string, int> _depth = [];
 
     public Planner(GameData data)
@@ -25,6 +26,15 @@ public sealed class Planner
             if (xp > 0) rates[Catalog.Xp] = xp;
             if (code is "CE-6" or "CE-5") rates[Catalog.Lmd] = FixedLmd(code);
             _yields.Add(code, rates);
+            // A small allowlist must never turn an incidental drop into the
+            // best known source. Compare to all stages before filtering.
+            foreach (var (id, rate) in rates)
+            {
+                if (!UsefulDrop(code, id, rate)) continue;
+                double cost = stage.Ap / rate;
+                if (!_farm.TryGetValue(id, out var old) || cost < old.Unit)
+                    _farm[id] = (code, cost);
+            }
         }
         int Depth(string id)
         {
@@ -92,24 +102,10 @@ public sealed class Planner
         var demand = new Dictionary<string, long>(costs);
         var crafts = new List<Craft>();
         var missing = new List<CostLine>();
-        var farm = new Dictionary<string, (string Code, double Unit)>();
-        // Explicitly selected stages bound the planning search. With none selected,
-        // recommendations are still useful, but the plan is preview-only.
-        foreach (var (code, rates) in _yields)
-        {
-            if (allowed.Count > 0 && !allowed.Contains(code)) continue;
-            foreach (var (id, rate) in rates)
-            {
-                if (!UsefulDrop(code, id, rate)) continue;
-                double cost = _stages[code].Ap / rate;
-                if (!farm.TryGetValue(id, out var old) || cost < old.Unit)
-                    farm[id] = (code, cost);
-            }
-        }
         long Owned(string id) => id == Catalog.Xp
             ? Catalog.Records.Sum(x => Math.Max(0, profile.Stock.GetValueOrDefault(x.Key) - demand.GetValueOrDefault(x.Key)) * x.Value)
             : profile.Stock.GetValueOrDefault(id);
-        double Direct(string id) => farm.TryGetValue(id, out var best) ? best.Unit : double.PositiveInfinity;
+        double Direct(string id) => _farm.TryGetValue(id, out var best) ? best.Unit : double.PositiveInfinity;
         var value = new Dictionary<string, double>();
         foreach (var (id, _) in _depth.OrderBy(p => p.Value))
         {
@@ -130,7 +126,7 @@ public sealed class Planner
             if (_catalog.Recipes.TryGetValue(id, out var recipe))
             {
                 long count = gap;
-                if (farm.ContainsKey(id))
+                if (_farm.ContainsKey(id))
                 {
                     // The estimated cost is piecewise linear. Check the stock
                     // breakpoints rather than looping once per missing item.
@@ -155,15 +151,15 @@ public sealed class Planner
                 }
             }
             if (gap > 0)
-                missing.Add(new(id, gap + owned, owned, gap, farm.GetValueOrDefault(id).Code,
-                    farm.ContainsKey(id) ? gap * Direct(id) : null));
+                missing.Add(new(id, gap + owned, owned, gap, _farm.GetValueOrDefault(id).Code,
+                    _farm.ContainsKey(id) ? gap * Direct(id) : null));
         }
         crafts.Reverse();
         var choices = new List<StageChoice>();
         foreach (var (code, stage) in _stages)
         {
             var rates = _yields[code];
-            var contributions = missing.Where(m => farm.ContainsKey(m.Id) && rates.TryGetValue(m.Id, out var rate)
+            var contributions = missing.Where(m => _farm.ContainsKey(m.Id) && rates.TryGetValue(m.Id, out var rate)
                     && UsefulDrop(code, m.Id, rate) && stage.Ap / rate <= 1.6 * Direct(m.Id))
                 .Select(m => (Line: m, Score: Math.Min(m.Gap, rates[m.Id]) * Direct(m.Id) / stage.Ap))
                 .OrderByDescending(x => x.Score).ToArray();
