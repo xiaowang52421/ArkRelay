@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.ico binary
+*.png binary
+*.jpg binary
+*.cmd text eol=crlf
+data/*.json linguist-generated=true
