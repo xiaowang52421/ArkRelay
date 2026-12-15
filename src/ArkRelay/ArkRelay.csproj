@@ -6,6 +6,7 @@
     <OutputType>WinExe</OutputType>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <Product>舟策 ArkRelay</Product>
+    <ApplicationIcon>ArkRelay.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../ArkRelay.Engine/ArkRelay.Engine.csproj" />
