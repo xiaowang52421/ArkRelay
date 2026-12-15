@@ -9,6 +9,8 @@
 - 安装程序使用 [NSIS](https://nsis.sourceforge.io/Download) 3.13 构建。安装器及压缩组件的许可见 `licenses/NSIS-COPYING.txt`。
 - 识别和执行使用 MAA Team 的 [MaaAssistantArknights v6.23.4](https://github.com/MaaAssistantArknights/MaaAssistantArknights/tree/v6.23.4)，遵循 [AGPL-3.0](https://github.com/MaaAssistantArknights/MaaAssistantArknights/blob/v6.23.4/LICENSE) 与上游[使用条款](https://github.com/MaaAssistantArknights/MaaAssistantArknights/blob/v6.23.4/terms-of-service.md)。舟策的公开发行包不捆绑 MaaCore 或其模板，用户可通过设置页下载或导入官方原版 ZIP。
 - [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools?hl=zh-cn) 由用户自行提供。舟策只调用所选工具，不分发 ADB。
+- [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.31.1 在本机执行 CPU 推理，采用 MIT 许可。其许可与第三方声明在发行包 `licenses/` 中。
+- 中文文字检测和识别使用 [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) 的 PP-OCRv4 模型，由 [RapidOCR](https://github.com/RapidAI/RapidOCR) 转为 ONNX。构建时从 [rapidocr-onnxruntime 1.4.4](https://pypi.org/project/rapidocr-onnxruntime/1.4.4/) 取出原始权重，校验包和两个模型的 SHA-256，见 [TextModels.targets](tools/TextModels.targets)。模型按 [Apache-2.0](licenses/Apache-2.0.txt) 分发。发行包不需要 Python。
 
 ## 数据
 

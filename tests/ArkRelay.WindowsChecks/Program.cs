@@ -3,6 +3,25 @@ using ArkRelay.Core;
 using System.Text.Json;
 
 Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+if (args is ["--transport"])
+{
+    WindowReplay.Transport();
+    return;
+}
+if (args is ["--read", .. var sources])
+{
+    using var reader = new ScreenText();
+    foreach (string path in sources)
+    {
+        using var original = new Bitmap(path);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var lines = reader.Find(new Raster(original), CancellationToken.None);
+        Console.WriteLine($"{Path.GetFileName(path)}: {lines.Length} labels ({watch.ElapsedMilliseconds} ms)");
+        foreach (var line in lines)
+            Console.WriteLine($"{line.Box.X},{line.Box.Y},{line.Box.Width},{line.Box.Height}\t{line.Score:F2}\t{line.Value}");
+    }
+    return;
+}
 if (args is ["--install", var zipPath, var output])
 {
     var destination = Path.GetFullPath(output);

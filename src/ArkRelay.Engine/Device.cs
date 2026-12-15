@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace ArkRelay.Engine;
@@ -10,6 +11,7 @@ internal sealed record DeviceSettings
     public string Address { get; init; } = "127.0.0.1:16384";
     public string Adb { get; init; } = "";
     public string Client { get; init; } = "Official";
+    public bool FollowPointer { get; init; } = true;
 
     public void Validate()
     {
@@ -44,8 +46,12 @@ internal static class Device
         return Folders().Select(dir => Path.Combine(dir, "adb.exe")).FirstOrDefault(File.Exists) ?? "";
     }
 
-    private static string Invoke(string adb, CancellationToken token, params string[] args)
+    private static string Invoke(string adb, CancellationToken token, params string[] args) =>
+        Encoding.UTF8.GetString(Execute(adb, token, args));
+
+    private static byte[] Execute(string adb, CancellationToken token, params string[] args)
     {
+        token.ThrowIfCancellationRequested();
         if (!File.Exists(adb)) throw new FileNotFoundException("未找到 ADB。请在连接设置中选择平台工具内的 adb.exe。");
         var info = new ProcessStartInfo(adb)
         {
@@ -53,11 +59,16 @@ internal static class Device
         };
         foreach (string arg in args) info.ArgumentList.Add(arg);
         using var process = Process.Start(info) ?? throw new IOException("ADB 进程启动失败。");
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(12));
-        try { process.WaitForExitAsync(timeout.Token).GetAwaiter().GetResult(); }
+        using var stdout = new MemoryStream();
+        var error = process.StandardError.ReadToEndAsync();
+        var copy = process.StandardOutput.BaseStream.CopyToAsync(stdout, timeout.Token);
+        try
+        {
+            process.WaitForExitAsync(timeout.Token).GetAwaiter().GetResult();
+            copy.GetAwaiter().GetResult();
+        }
         catch (OperationCanceledException)
         {
             if (!process.HasExited) process.Kill();
@@ -65,7 +76,23 @@ internal static class Device
             throw new TimeoutException("ADB 12 秒无响应，请检查连接和设备授权。");
         }
         if (process.ExitCode != 0) throw new IOException($"ADB 操作失败。{error.Result.Trim()}");
-        return output.Result;
+        return stdout.ToArray();
+    }
+
+    public static Bitmap Snapshot(DeviceSettings s, CancellationToken token)
+    {
+        byte[] image = Execute(s.Adb, token, "-s", s.Address, "exec-out", "screencap", "-p");
+        using var binary = new MemoryStream(image, false);
+        return Screens.Decode(binary);
+    }
+
+    public static void Gesture(DeviceSettings s, Point start, Point end, CancellationToken token)
+    {
+        var args = start == end
+            ? new[] { "tap", $"{start.X}", $"{start.Y}" }
+            : ["swipe", $"{start.X}", $"{start.Y}", $"{end.X}", $"{end.Y}", "430"];
+        string response = Invoke(s.Adb, token, ["-s", s.Address, "shell", "input", .. args]);
+        if (!string.IsNullOrWhiteSpace(response)) throw new IOException("设备未正常处理触控操作。" + response.Trim());
     }
 
     public static DeviceEntry[] List(string adb, CancellationToken token)

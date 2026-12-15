@@ -4,9 +4,11 @@
     <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.31.1" />
     <ProjectReference Include="../ArkRelay.Core/ArkRelay.Core.csproj" />
     <InternalsVisibleTo Include="ArkRelay" />
     <InternalsVisibleTo Include="ArkRelay.WindowsChecks" />
     <InternalsVisibleTo Include="ArkRelay.DesktopChecks" />
   </ItemGroup>
+  <Import Project="../../tools/TextModels.targets" />
 </Project>

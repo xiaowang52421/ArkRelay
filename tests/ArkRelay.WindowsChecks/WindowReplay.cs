@@ -9,6 +9,7 @@ internal static class WindowReplay
     // windows. Keep this non-activating surface behind the other windows.
     private sealed class ReplaySurface(Bitmap source) : Form
     {
+        public int DragMessages { get; private set; }
         protected override bool ShowWithoutActivation => true;
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern bool SetWindowPos(nint handle, nint after, int x, int y, int w, int h, uint flags);
@@ -19,6 +20,9 @@ internal static class WindowReplay
         }
         protected override void WndProc(ref Message m)
         {
+            // WinForms MouseEventArgs queries the physical button state,
+            // while window-bound drags carry MK_LBUTTON in the message.
+            if (m.Msg == 0x200 && (m.WParam & 1) != 0) DragMessages++;
             if (m.Msg is 0x317 or 0x318)
             {
                 using var g = Graphics.FromHdc(m.WParam);
@@ -27,6 +31,56 @@ internal static class WindowReplay
             }
             else base.WndProc(ref m);
         }
+    }
+
+    // Exercise the actual Windows input path. This window is the only
+    // permitted recipient, and pointer alignment is never used in tests.
+    public static void Transport()
+    {
+        using var source = new Bitmap(1600, 900);
+        using (var drawing = Graphics.FromImage(source))
+        using (var font = new Font("Microsoft YaHei UI", 42, FontStyle.Bold, GraphicsUnit.Pixel))
+        {
+            drawing.Clear(Color.FromArgb(26, 34, 41));
+            drawing.DrawString("开始行动", font, Brushes.White, 571, 346);
+        }
+        using var surface = new ReplaySurface(source)
+        {
+            Text = "明日方舟", StartPosition = FormStartPosition.Manual, Location = new Point(10, 10),
+            ShowInTaskbar = false, FormBorderStyle = FormBorderStyle.None, AutoScaleMode = AutoScaleMode.None,
+            BackgroundImage = source, ClientSize = source.Size
+        };
+        Point pressed = default, released = default;
+        surface.MouseDown += (_, e) => pressed = e.Location;
+        surface.MouseUp += (_, e) => released = e.Location;
+        Task? playback = null;
+        surface.Shown += (_, _) =>
+        {
+            var hwnd = surface.Handle;
+            playback = Task.Run(() =>
+            {
+                if (Device.GameWindow() != hwnd) throw new InvalidOperationException("Unexpected game window.");
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                var link = new Screens(new() { Platform = "pc", FollowPointer = false }, timeout.Token);
+                using var frame = link.Capture();
+                if (frame.Size != source.Size) throw new InvalidDataException("Incorrect client size.");
+                using var reader = new ScreenText();
+                var hit = reader.Find(new Raster(frame), timeout.Token).Single(l => l.Value == "开始行动");
+                link.Tap(hit.Center);
+                if (pressed != released || !new Rectangle(570, 345, 180, 64).Contains(pressed))
+                    throw new InvalidDataException($"Tap missed the detected text at {pressed}.");
+                link.Gesture(new(864, 352), new(176, 352));
+                if (pressed != new Point(1080, 440) || released != new Point(220, 440) || surface.DragMessages != 18)
+                    throw new InvalidDataException($"Incorrect drag {pressed} -> {released} ({surface.DragMessages}).");
+                timeout.Cancel();
+                try { link.Tap(hit.Center); throw new InvalidDataException("Input after cancel."); }
+                catch (OperationCanceledException) { }
+                Console.WriteLine("Window capture, OCR, scaled tap, drag and cancellation passed.");
+            });
+            playback.ContinueWith(_ => surface.BeginInvoke(surface.Close), TaskScheduler.Default);
+        };
+        Application.Run(surface);
+        playback!.GetAwaiter().GetResult();
     }
 
     public static void Run(Bitmap image, string path, string logDir, Vision vision,

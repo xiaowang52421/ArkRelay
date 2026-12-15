@@ -1,0 +1,27 @@
+<Project>
+  <!-- Only model weights are copied. No Python runtime or scripts are needed. -->
+  <PropertyGroup>
+    <TextCache>$(MSBuildThisFileDirectory)..\.local\ppocr-v4</TextCache>
+    <TextSource>https://files.pythonhosted.org/packages/ba/12/1e5497183bdbe782dbb91bad1d0d2297dba4d2831b2652657f7517bfc6df/rapidocr_onnxruntime-1.4.4-py3-none-any.whl</TextSource>
+    <TextBundle>$(TextCache)\rapidocr-1.4.4.zip</TextBundle>
+    <TextBundleHash>971D7D5F223A7A808662229DF1EF69893809D8457D834E6373D3854BC1782CBF</TextBundleHash>
+  </PropertyGroup>
+  <ItemGroup>
+    <TextModel Include="$(TextCache)\rapidocr_onnxruntime\models\ch_PP-OCRv4_det_infer.onnx" Digest="D2A7720D45A54257208B1E13E36A8479894CB74155A5EFE29462512D42F49DA9" />
+    <TextModel Include="$(TextCache)\rapidocr_onnxruntime\models\ch_PP-OCRv4_rec_infer.onnx" Digest="48FC40F24F6D2A207A2B1091D3437EB3CC3EB6B676DC3EF9C37384005483683B" />
+    <Content Include="@(TextModel)" Link="models\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="PrepareTextModels" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <MakeDir Directories="$(TextCache)" />
+    <DownloadFile SourceUrl="$(TextSource)" DestinationFolder="$(TextCache)" DestinationFileName="rapidocr-1.4.4.zip" Condition="!Exists('$(TextBundle)')" />
+    <GetFileHash Files="$(TextBundle)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="TextActual" />
+    </GetFileHash>
+    <Error Condition="'$(TextActual)' != '$(TextBundleHash)'" Text="OCR bundle checksum mismatch: $(TextBundle)" />
+    <Unzip SourceFiles="$(TextBundle)" DestinationFolder="$(TextCache)" SkipUnchangedFiles="true" />
+    <GetFileHash Files="@(TextModel)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="CheckedModel" />
+    </GetFileHash>
+    <Error Condition="'%(CheckedModel.FileHash)' != '%(CheckedModel.Digest)'" Text="OCR model checksum mismatch: %(CheckedModel.Identity)" />
+  </Target>
+</Project>
