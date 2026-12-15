@@ -3,6 +3,40 @@ using ArkRelay.Core;
 using System.Text.Json;
 
 Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+if (args is ["--crop", var detailPath, .. var rectangles])
+{
+    using var source = new Bitmap(detailPath);
+    using var reader = new ScreenText();
+    var image = new Raster(source);
+    Rectangle Region(string spec)
+    {
+        var a = spec.Split(',').Select(int.Parse).ToArray();
+        return new Rectangle(a[0], a[1], a[2], a[3]);
+    }
+    var text = reader.Read(image, rectangles.Select(Region).ToArray(), CancellationToken.None);
+    foreach (var line in text)
+        Console.WriteLine($"{line.Box.X},{line.Box.Y},{line.Box.Width},{line.Box.Height}\t{line.Score:F2}\t{line.Value}");
+    return;
+}
+if (args is ["--index", var cache])
+{
+    IndexBuilder.Generate(cache).GetAwaiter().GetResult();
+    return;
+}
+if (args is ["--items", .. var pictures])
+{
+    var catalog = new GameData("data").Catalog;
+    var icons = new ItemIndex("data", catalog);
+    foreach (var path in pictures)
+    {
+        using var source = new Bitmap(path);
+        var raster = new Raster(source);
+        Console.WriteLine($"{Path.GetFileName(path)}: {string.Join(',', ItemIndex.Columns(raster))}");
+        foreach (var item in icons.Depot(raster).Where(t => t.Error < 20))
+            Console.WriteLine($"{item.X},{item.Y}\t{item.Error:F1}/{item.Margin:F1}\t{catalog.Items.GetValueOrDefault(item.Id, "合成玉")}");
+    }
+    return;
+}
 if (args is ["--corpus", .. var cases])
 {
     using var reader = new ScreenText();

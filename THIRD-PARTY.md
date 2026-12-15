@@ -14,4 +14,6 @@
 
 ## 数据
 
+仓库和结算物品特征的参考来源为 [ArknightsGameResource](https://github.com/yuanyan3060/ArknightsGameResource/tree/37fea2c1be8dc6a6d0fbcccd2bc955e8f2871fa4)，上游仓库按 AGPL-3.0 发布，游戏素材归原权利人所有。舟策只分发自行计算的数值特征，生成说明见 [data/README.md](data/README.md)。
+
 《明日方舟》的名称、设定及其他游戏内容归相应权利人所有。国服养成数据来自 [ArknightsGameData](https://github.com/Kengxxiao/ArknightsGameData)。掉落数据来源为[企鹅物流数据统计（penguin-stats.io）](https://penguin-stats.io/)，经筛选、聚合用于规划，按 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/deed.zh-hans) 非商业使用。详见[数据说明](data/README.md)与[输入摘要](data/sources.json)。
