@@ -38,11 +38,34 @@ internal static class Boards
         Label(g, "仓库", 1194, 620);
     });
 
-    public static Bitmap Stage(bool enabled, int current, int times) => Panel(g =>
+    public static Bitmap Episode() => Panel(g =>
+    {
+        Label(g, "主题曲", 237, 670);
+        Label(g, "黑暗时代·下", 144, 292);
+        Label(g, "EPISODE01", 330, 300, 22);
+    });
+
+    public static Bitmap Map() => Panel(g =>
+    {
+        Label(g, "OPERATION", 687, 355, 16);
+        Label(g, "1-7", 687, 384, 28);
+        Label(g, "OPERATION", 436, 228, 16);
+        Label(g, "1-6", 436, 257, 28);
+    });
+
+    public static Bitmap Resources() => Panel(g =>
+    {
+        Label(g, "资源收集", 819, 670, 24);
+        Label(g, "战术演习", 219, 356);
+        Label(g, "货物运送", 514, 356);
+        Label(g, "粉碎防御", 811, 356);
+    });
+
+    public static Bitmap Stage(bool enabled, int current, int times, string code = "1-7", int cost = 6) => Panel(g =>
     {
         Back(g);
         Label(g, $"{current}/135", 1194, 38, 28);
-        Label(g, "1-7", 948, 96, 34);
+        Label(g, code, 948, 96, 34);
         foreach (int x in new[] { 1042, 1100, 1158 }) g.FillRectangle(Brushes.Cyan, x - 18, 99, 36, 36);
         Label(g, "敌方情报", 1020, 385, 20);
         Label(g, "演习", 994, 657, 24);
@@ -54,7 +77,7 @@ internal static class Boards
         Label(g, "代理指挥", 1187, 592, 22);
         g.FillRectangle(blue, 1040, 632, 90, 58);
         Label(g, "开始行动", 1183, 655, 24);
-        Label(g, "-" + (6 * times), 1195, 687, 22);
+        Label(g, "-" + (cost * times), 1195, 687, 22);
     });
 
     public static Bitmap Dialog(string question) => Panel(g => Label(g, question, 645, 336));

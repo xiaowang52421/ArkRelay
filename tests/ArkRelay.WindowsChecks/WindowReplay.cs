@@ -180,6 +180,32 @@ internal static class WindowReplay
                 Click(Shot("stock2"), 494, 494),
                 Done(Shot("stock2"))
             ],
+            "fixed" =>
+            [
+                Click(Home(), 970, 162),
+                Click(Shot("other"), 270, 672),
+                Click(Shot("chapter"), 867, 382),
+                Click(Boards.Episode(), 952, 388),
+                Click(Boards.Map(), 687, 384),
+                Click(Boards.Stage(true, 122, 1), 1183, 655),
+                Click(Shot("team"), 1104, 525),
+                Click(Shot("result"), 661, 441),
+                Click(Boards.Stage(true, 116, 1), 1183, 655),
+                Click(Shot("team"), 1104, 525),
+                Click(Shot("result2"), 661, 441),
+                Done(Boards.Stage(true, 110, 1))
+            ],
+            "supplies" =>
+            [
+                Click(Home(), 970, 162),
+                Click(Shot("other"), 816, 672),
+                Click(Boards.Resources(), 514, 356),
+                Click(Shot("ce-map"), 1035, 176),
+                Click(Boards.Stage(true, 122, 1, "CE-6", 36), 1183, 655),
+                Click(Shot("team"), 1104, 525),
+                Click(Shot("ce-result"), 661, 441),
+                Done(Boards.Stage(true, 86, 1, "CE-6", 36))
+            ],
             "short" => [Done(Boards.Stage(true, 2, 1))],
             "stop" =>
             [
@@ -187,7 +213,7 @@ internal static class WindowReplay
                 Click(Shot("team"), 1104, 525),
                 Done(Boards.Dialog("网络连接失败，请重新登录"))
             ],
-            _ => throw new ArgumentException("Use daily, scan, imports, short or stop.")
+            _ => throw new ArgumentException("Use daily, fixed, supplies, scan, imports, short or stop.")
         };
         var profile = new Profile
         {
@@ -199,6 +225,17 @@ internal static class WindowReplay
                 Base = kind == "daily", Friends = kind == "daily", Award = kind == "daily"
             }
         };
+        if (kind == "fixed")
+            profile = profile with { Daily = profile.Daily with { Mode = "fixed", Stage = "1-7", Budget = 12 } };
+        if (kind == "supplies")
+            profile = profile with
+            {
+                MaterialGoals = new() { [Catalog.Lmd] = 9200 },
+                Daily = profile.Daily with
+                {
+                    Allowed = ["CE-6"], Budget = 72, AllOpenOn = GameData.GameDate(DateTimeOffset.Now)
+                }
+            };
         VerifyWindow(executable, data, new(kind == "scan" ? "scan" : "daily", Pc), profile, frames, kind);
     }
 
@@ -272,6 +309,19 @@ internal static class WindowReplay
                             !profile.StockConfirmed || notices.Count(n => n.Kind == "settled") != 1 ||
                             notices.Count(n => n.Kind == "finished") != 4)
                             throw new InvalidDataException("Unexpected daily plan or settlement.");
+                    }
+                    else if (kind == "fixed")
+                    {
+                        if (last.Runs != 2 || last.Spent != 12 || !profile.StockConfirmed ||
+                            profile.Stock["30012"] != 2 || profile.Stock["2001"] != 3 || profile.Stock[Catalog.Lmd] != 144 ||
+                            notices.Count(n => n.Kind == "settled") != 2)
+                            throw new InvalidDataException("Fixed runs did not respect budget or actual drop counts.");
+                    }
+                    else if (kind == "supplies")
+                    {
+                        if (last.Runs != 1 || last.Spent != 36 || !profile.StockConfirmed ||
+                            profile.Stock[Catalog.Lmd] != 10000 || notices.Single(n => n.Kind == "settled").Drop!.Stage != "CE-6")
+                            throw new InvalidDataException("Unexpected supply route or reward.");
                     }
                     else if (kind == "short" && (last.Runs != 0 || last.Spent != 0 || !profile.StockConfirmed))
                         throw new InvalidDataException("Incorrect low-sanity stop.");

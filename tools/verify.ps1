@@ -29,7 +29,7 @@ if (!$PackageExe) {
 }
 Invoke-ArkRelayCheck 'WindowsChecks' @('--package', $PackageExe)
 if ($ReplayFrames) {
-    foreach ($mode in 'daily','scan','imports','short','stop') {
+    foreach ($mode in 'daily','fixed','supplies','scan','imports','short','stop') {
         Invoke-ArkRelayCheck 'WindowsChecks' @('--replay', $PackageExe, $ReplayFrames, $mode)
     }
 }
