@@ -106,10 +106,16 @@ internal sealed class Run(GameData data, LocalFiles files, Action<Notice> send, 
         while (session.Next(DateTimeOffset.Now) is { } step)
         {
             token.ThrowIfCancellationRequested();
+            // A native crash or a stop after the game starts a fight can
+            // leave an unobserved reward. A later run must not assume this
+            // inventory is still verified until the settlement is stored.
+            var checkingStock = step.Code != null && session.Profile.StockConfirmed;
+            if (checkingStock) files.SaveProfile(session.Profile with { StockConfirmed = false }, data);
             var result = Perform(step);
             if (result.TooLittleSanity && result.Drop == null)
             {
                 session.OutOfSanity();
+                if (checkingStock) files.SaveProfile(session.Profile, data);
                 send(new("status", "理智不足，跳过剩余作战。"));
                 continue;
             }

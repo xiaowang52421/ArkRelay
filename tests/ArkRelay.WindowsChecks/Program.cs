@@ -3,13 +3,75 @@ using ArkRelay.Core;
 using System.Text.Json;
 
 Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+if (args is ["--install", var zipPath, var output])
+{
+    var destination = Path.GetFullPath(output);
+    if (Directory.Exists(destination)) throw new ArgumentException("Use a new installation path.");
+    var progress = new Progress<string>(Console.WriteLine);
+    try
+    {
+        EngineFiles.Install(destination, Environment.ProcessPath!, progress, CancellationToken.None).GetAwaiter().GetResult();
+        throw new InvalidOperationException("Corrupted archive was accepted.");
+    }
+    catch (InvalidDataException ex) when (ex.Message.Contains("校验未通过"))
+    {
+        if (Directory.Exists(destination)) throw new InvalidDataException("Partial installation was left behind.");
+    }
+    EngineFiles.Install(destination, Path.GetFullPath(zipPath), progress, CancellationToken.None).GetAwaiter().GetResult();
+    _ = new Vision(destination);
+    Console.WriteLine("Rejected invalid archive, installed verified engine, loaded recognition templates.");
+    return;
+}
 if (args.Length < 1) throw new ArgumentException("Provide the path to the extracted MAA release.");
 string engine = Path.GetFullPath(args[0]);
 var vision = new Vision(engine);
+var logDir = Path.Combine(AppContext.BaseDirectory, "native-log");
 using (var blank = new Bitmap(1280, 720))
     if (vision.Detect(blank).Observation.Ready) throw new InvalidDataException("Blank image passed.");
 using (var portrait = new Bitmap(720, 1280))
     if (vision.Detect(portrait).Observation.Scene != "画幅不符") throw new InvalidDataException("Portrait image passed.");
+using (var cropped = new Bitmap(1279, 720))
+    if (vision.Detect(cropped).Observation.Scene != "画幅不符") throw new InvalidDataException("Cropped image passed.");
+if (args is [_, "--android-launcher", var adb, var address])
+{
+    // This read-only test requires a disposable local Android system on its
+    // launcher. Never send taps or run tasks against a connected device.
+    if (!address.StartsWith("127.0.0.1:", StringComparison.Ordinal))
+        throw new ArgumentException("Use a loopback test emulator.");
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+    var settings = new DeviceSettings { Adb = Path.GetFullPath(adb), Address = address };
+    settings.Validate();
+    Device.PrepareAdb(settings, timeout.Token);
+    Console.WriteLine("Found test emulator.");
+    try
+    {
+        Device.RequireGame(settings, 0, timeout.Token);
+        throw new InvalidDataException("Expected an Android launcher outside the game.");
+    }
+    catch (InvalidOperationException e) when (e.Message.Contains("不在安卓前台"))
+    {
+        Console.WriteLine("Non-game foreground correctly rejected.");
+    }
+    using var android = new MaaCore(engine, logDir, false);
+    android.ConnectAdb(adb, address);
+    var androidFrame = android.Capture(vision, timeout.Token).Observation;
+    Console.WriteLine($"Android {androidFrame.Width}x{androidFrame.Height}, {androidFrame.Scene}.");
+    if (androidFrame.Ready || androidFrame.Scene == "画幅不符")
+        throw new InvalidDataException("A 16:9 non-game screen was expected.");
+    return;
+}
+if (args is [_, "--package", var exe, var homeImage])
+{
+    using var home = new Bitmap(homeImage);
+    WindowReplay.Run(home, engine, logDir, vision, Path.GetFullPath(exe));
+    return;
+}
+if (args is [_, "--entries", var surface])
+{
+    using var home = new Bitmap(surface);
+    WindowReplay.Run(home, engine, logDir, vision, testEntries: true);
+    return;
+}
 foreach (var file in args.Skip(1))
 {
     using var bitmap = new Bitmap(file);
@@ -26,7 +88,6 @@ Signal("""{"what":"StageDrops","details":{"stage":{"stageCode":"1-7"},"stars":3,
 Signal("""{"what":"FightTimes","details":{"times_finished":1,"finished":true}}""");
 step.Verify();
 if (step.Drop?.Items["30012"] != 1) throw new InvalidDataException("Callback settlement lost.");
-var logDir = Path.Combine(AppContext.BaseDirectory, "native-log");
 if (args.Length == 2)
 {
     using var background = new Bitmap(args[1]);

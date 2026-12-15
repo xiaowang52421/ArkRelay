@@ -97,8 +97,9 @@ public sealed record Settlement(string Stage, Dictionary<string, int> Items)
         {
             string key = drop.GetProperty("itemId").GetString()!;
             int quantity = drop.GetProperty("quantity").GetInt32();
-            if (quantity is < 0 or > 1_000_000)
-                throw new InvalidDataException("掉落数量异常，已暂停。");
+            if (string.IsNullOrWhiteSpace(key) || quantity is < 0 or > 1_000_000 ||
+                (drop.TryGetProperty("dropType", out var type) && type.GetString() == "UNKNOWN_DROP"))
+                throw new InvalidDataException("掉落物品或数量无法确认，已暂停。请核对仓库。");
             if (data.Catalog.Items.ContainsKey(key) && quantity > 0)
                 items[key] = items.GetValueOrDefault(key) + quantity;
         }

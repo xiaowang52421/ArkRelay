@@ -131,6 +131,8 @@ var drop = Settlement.Read(result, "1-7", data);
 Reject<InvalidDataException>("wrong stage", () => Settlement.Read(result, "1-6", data));
 Reject<InvalidDataException>("partial clear", () => Settlement.Read(Parse("""{"stars":2,"stage":{"stageCode":"1-7"},"drops":[]}"""),"1-7",data));
 Reject<InvalidDataException>("unexpected series", () => Settlement.Read(Parse("""{"stars":3,"cur_times":2,"stage":{"stageCode":"1-7"},"drops":[]}"""),"1-7",data));
+Reject<InvalidDataException>("unidentified drop", () => Settlement.Read(Parse("""{"stars":3,"stage":{"stageCode":"1-7"},"drops":[{"itemId":"","quantity":1}]}"""),"1-7",data));
+Reject<InvalidDataException>("unknown drop type", () => Settlement.Read(Parse("""{"stars":3,"stage":{"stageCode":"1-7"},"drops":[{"itemId":"30012","quantity":1,"dropType":"UNKNOWN_DROP"}]}"""),"1-7",data));
 session.Finish(fight, drop);
 Check("goal reached after one fight", session.Spent == 6 && session.Runs == 1 && session.Profile.Stock[Rock] == 6);
 Check("preserve input snapshot", planProfile.Stock[Rock] == 4);

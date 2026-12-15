@@ -160,6 +160,15 @@ internal sealed class MaaCore : IDisposable
     public void Stop()
     {
         if (AsstStop(_handle) == 0) throw new InvalidOperationException("引擎未确认停止请求。");
+        // AsstStop clears the queue before an in-flight click has finished.
+        // Starting again during that interval resumes the cancelled task.
+        var elapsed = Stopwatch.StartNew();
+        while (AsstRunning(_handle) != 0)
+        {
+            if (elapsed.Elapsed > TimeSpan.FromSeconds(3))
+                throw new TimeoutException("引擎仍在结束上一项操作，请核对游戏画面。");
+            Thread.Sleep(20);
+        }
     }
 
     public void Dispose()
