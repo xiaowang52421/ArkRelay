@@ -17,6 +17,24 @@ const deviceLabel=()=>view.device.platform==='pc'?'PC 客户端':view.device.cli
 function navButton(key) {
   return `<button type="button" class="nav${page===key?' active':''}" ${page===key?'aria-current="page"':''} data-act="page" data-val="${key}">${icon(pages[key][1],19)}${pages[key][0]}</button>`;
 }
+function dirtyStock(){
+  return $$('[data-item]').some(el=>el.validity.badInput||el.value!==el.defaultValue);
+}
+function confirmEdits(action,resume){
+  if(!['page','import','install','run'].includes(action))return false;
+  let title,persist,caption;
+  if(page==='stock'&&dirtyStock()){
+    title='库存';persist='saveStock';caption='确认库存';
+  }else if(page==='pulls'&&Object.entries(readPulls()).some(([key,n])=>view.profile.pulls[key]!==n)){
+    title='寻访预算';persist='savePulls';caption='保存预算';
+  }else if(page==='settings'&&action!=='run'&&Object.entries(readDevice()).some(([key,n])=>view.device[key]!==n)){
+    title='连接设置';persist='saveDevice';caption='保存连接';
+  }else return false;
+  pendingLeave={resume,persist};
+  modal(title+'有未保存的修改','<p>可以留在当前页继续编辑，或先保存再继续。</p>',
+    btn('放弃修改','leave','','danger-text','discard')+btn('继续编辑','close')+btn(caption+'并继续','leave','check','primary','save'));
+  return true;
+}
 function render() {
   const headActions={
     today:btn('识别画面','run','scan','','preview')+btn('开始托管','run','play','primary','daily'),
@@ -35,6 +53,14 @@ function render() {
   $('#page').innerHTML=pages[page][2]();
   $('#footer').innerHTML=`<span>舟策　·　国服数据 ${esc(snapshot)}</span><span>数据来源：${btn('企鹅物流数据统计（penguin-stats.io）','open','','link mini','stats')} · CC BY-NC 4.0</span>`;
   if(page==='stock'||page==='roster')setupSearch($('#page'));
+  if(page==='stock'){
+    const badge=$('.stock-tools .tag'), text=badge.textContent, style=badge.className;
+    $('.stock-grid').addEventListener('input',()=>{
+      const dirty=dirtyStock();
+      badge.textContent=dirty?'修改未保存':text;
+      badge.className=dirty?'tag warm':style;
+    });
+  }
   if(page==='pulls')bindPulls();
   if(page==='settings')bindSettings();
 }
@@ -45,7 +71,7 @@ function queue() {
     ['base','基建收菜','收取产物、订单与信赖，保留现有排班',d.base],
     ['friends','访问好友','依次访问好友基建，获取信用',d.friends],
     ['fight',d.mode==='off'?'代理作战':`代理作战 · ${dailyModes[d.mode]}`,fightInfo[d.mode],d.mode!=='off'],
-    ['award','任务领奖',d.signIn?'领取每日、每周奖励和限时签到':'领取每日与每周任务奖励',d.award||d.signIn]
+    ['award',d.signIn&&!d.award?'活动签到':'任务领奖',d.signIn?(d.award?'领取每日、每周奖励和限时签到':'仅领取限时签到奖励'):'领取每日与每周任务奖励',d.award||d.signIn]
   ];
 }
 function todayPage() {

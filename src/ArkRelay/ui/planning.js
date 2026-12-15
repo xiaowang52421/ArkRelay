@@ -216,7 +216,14 @@ Object.assign(actionsMap,{
   },
   saveStock:()=>{
     const stock={};
-    for(const el of $$('[data-item]')){if(!el.reportValidity())return;if(el.value!=='')stock[el.dataset.item]=el.valueAsNumber;}
+    for(const el of $$('[data-item]')){
+      if(!el.validity.valid){
+        const search=$('.stock-tools input');
+        search.value='';filterRows(search,$('.warehouse'));
+        el.reportValidity();return;
+      }
+      if(el.value!=='')stock[el.dataset.item]=el.valueAsNumber;
+    }
     return save({...view.profile,stock,stockConfirmed:true},'已核对库存，计划已重算');
   },
   recommend:id=>{

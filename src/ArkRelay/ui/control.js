@@ -31,10 +31,12 @@ function bindSettings() {
   form.onsubmit=e=>{e.preventDefault();actionsMap.saveDevice();};
   update();
 }
-async function configure() {
+function readDevice() {
   const f=$('#deviceForm').elements;
-  const device={...view.device,client:f.client.value,address:f.address.value.trim(),platform:f.platform.value};
-  view=await call('device',device);frame=null;
+  return {...view.device,client:f.client.value,address:f.address.value.trim(),platform:f.platform.value};
+}
+async function configure() {
+  view=await call('device',readDevice());frame=null;
 }
 function frameHtml(frame) {
   const o=frame.observation;

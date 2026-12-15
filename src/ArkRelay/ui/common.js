@@ -66,7 +66,7 @@ function empty(sym,title,body,action='') {
   return `<div class="empty"><div class="empty-icon">${icon(sym,27)}</div><strong>${esc(title)}</strong><p>${esc(body)}</p>${action}</div>`;
 }
 let view, catalog, stages, snapshot, version, page='today', frame=null, pendingScan=null, busy=false;
-let lastId=0, timer, closeAfter=null;
+let lastId=0, timer, pendingLeave=null;
 const pending = new Map();
 function call(op,data=null) {
   return new Promise((resolve,reject)=>{
@@ -117,8 +117,7 @@ const cancel = () => btn('取消','close','','quiet');
 function closeDialog() {
   if (busy) { toast('请先停止当前操作。',true); return; }
   $('#modal').close();
-  const fn=closeAfter; closeAfter=null;
-  if(fn) fn();
+  pendingLeave=null;
 }
 $('#modal').addEventListener('cancel',e=>{e.preventDefault(); if (busy) call('stop'); else closeDialog();});
 function amount(form,name) {return form.elements.namedItem(name).valueAsNumber;}
@@ -137,6 +136,16 @@ const operatorIds=()=>Object.keys(catalog.operators).sort((a,b)=> {
 });
 const actionsMap = {
   close:closeDialog,
+  leave:async choice=>{
+    const {resume,persist}=pendingLeave;
+    closeDialog();
+    if(choice==='save'){
+      const saving=actionsMap[persist]();
+      if(!saving)return; // Field validation kept the editor open.
+      await saving;
+    }else render();
+    await resume();
+  },
   open:key=>call('open',key),
   page:key=>{page=key; $('#main').scrollTop=0;render();},
   stop:async()=>{await call('stop'); if($('#statusText'))$('#statusText').textContent='正在停止…';}
@@ -147,7 +156,11 @@ document.addEventListener('click', async event=>{
   const action=actionsMap[button.dataset.act];
   if(!action) throw Error(`没有可执行的动作 ${button.dataset.act}`);
   button.disabled=true;
-  try {await action(button.dataset.val,button);}
+  try {
+    const run=()=>action(button.dataset.val,button);
+    if(!button.closest('#modal')&&confirmEdits(button.dataset.act,run))return;
+    await run();
+  }
   catch(error) {problem(error);}
   finally {button.disabled=false;}
 });

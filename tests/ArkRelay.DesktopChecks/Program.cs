@@ -114,6 +114,8 @@ internal static class Program
         await Click("[data-act=toggle][data-val=base]", "view.profile.daily.base");
         await Click("[data-act=run][data-val=preview]", "page==='settings'");
         await Click("[name=platform][value=pc]", "!$('#win').hidden");
+        await Click("#rail [data-val=roster]", "$('#modal').open && $('#modal').innerText.includes('连接设置有未保存')");
+        await Click("#modal [data-act=close].btn", "!$('#modal').open && page==='settings' && !$('#win').hidden");
         await Click("[data-act=saveDevice]", "view.device.platform==='pc'");
         await Page("roster");
         foreach (var id in new[] { "char_103_angel", "char_002_amiya" })
@@ -144,9 +146,14 @@ internal static class Program
         await Click("[data-submit=saveMaterial]", "view.profile.materialGoals['30012']===12");
         await Capture("plan");
         await Page("stock");
-        await Action("$('[data-item=\"30012\"]').value=3", "$('[data-item=\"30012\"]').value==='3'");
-        await Click("[data-act=saveStock]", "view.profile.stockConfirmed");
-        await Page("today");
+        await Action("""
+            const rock=$('[data-item="30012"]');rock.value=3;
+            rock.dispatchEvent(new Event('input',{bubbles:true}));
+            """, "$('.stock-tools .tag').textContent==='修改未保存'");
+        await Click("[data-act=run][data-val=depot]", "$('#modal').open && $('#modal').innerText.includes('库存有未保存')");
+        await Click("#modal [data-act=close].btn", "!$('#modal').open && page==='stock' && !view.profile.stockConfirmed");
+        await Click("#rail [data-val=today]", "$('#modal').open && !view.profile.stockConfirmed");
+        await Click("[data-act=leave][data-val=save]", "page==='today' && view.profile.stockConfirmed && !$('#modal').open");
         await Click("[data-act=toggle][data-val=fight]", "$('#modal').open && !$('#fixed').hidden");
         await Click("[name=mode][value=goal]", "!$('#goal').hidden");
         await Click("[name=allowed][value='1-7']", "$('#planPreview').textContent.includes('1-7')");
@@ -168,6 +175,11 @@ internal static class Program
         await Click("[data-act=savePulls]", "view.profile.pulls.reserve===20");
         await Wait("$('.fit').innerText.includes('速射手')");
         await Capture("pulls");
+        await Action("$('[name=reserve]').value=30", "$('[name=reserve]').value==='30'");
+        await Click("#rail [data-val=team]", "$('#modal').open && $('#modal').innerText.includes('寻访预算有未保存')");
+        await Click("[data-act=leave][data-val=discard]", "page==='team' && !$('#modal').open");
+        await Page("pulls");
+        await Wait("$('[name=reserve]').value==='20'");
         await Page("team");
         await Wait("$('.capabilities').children.length===9");
         await Capture("squad");
