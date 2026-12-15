@@ -2,7 +2,7 @@
 
 为《明日方舟》国服做的 Windows 养成与日常助手。选好想练的干员，舟策会扣除已有库存，拆解配方，给出可刷的关卡。开启按需作战后，每局都根据实际结算重算下一步。
 
-**Windows x64 独立预览版**　[GitHub 发行页](https://github.com/xiaowang52421/ArkRelay/releases)
+**Windows x64 独立预览版 0.2.0-preview.1**　[下载安装版](https://github.com/xiaowang52421/ArkRelay/releases/download/v0.2.0-preview.1/ArkRelay-0.2.0-preview.1-win-x64-setup.exe)　·　[下载便携 ZIP](https://github.com/xiaowang52421/ArkRelay/releases/download/v0.2.0-preview.1/ArkRelay-0.2.0-preview.1-win-x64.zip)　·　[发行说明与校验值](https://github.com/xiaowang52421/ArkRelay/releases/tag/v0.2.0-preview.1)
 
 从 0.2 起，舟策自带中文识别模型、物品索引和日常操作程序。**无需安装、导入或启动 MAA**。Windows 客户端直接连接游戏窗口。只有使用安卓模拟器或 USB 手机时才需要 `adb.exe`。
 
