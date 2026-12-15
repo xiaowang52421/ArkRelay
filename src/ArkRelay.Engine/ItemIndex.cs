@@ -93,11 +93,12 @@ internal sealed record Tile(string Id, int X, int Y, double Error, double Margin
 internal sealed class ItemIndex
 {
     private readonly Dictionary<string, IconModel> _models;
-    private static readonly (Point Inner, Point Outer)[] Circle = Enumerable.Range(0, 64).Select(i =>
+    private static readonly (Point Inner, Point Outer)[] DepotCircle = Circle(58, 64), ResultCircle = Circle(48, 55);
+    private static (Point Inner, Point Outer)[] Circle(int small, int large) => Enumerable.Range(0, 64).Select(i =>
     {
         double a = i * Math.PI / 32;
         Point At(int r) => new((int)Math.Round(Math.Cos(a) * r), (int)Math.Round(Math.Sin(a) * r));
-        return (At(58), At(64));
+        return (At(small), At(large));
     }).ToArray();
 
     public ItemIndex(string directory, Catalog catalog)
@@ -155,10 +156,7 @@ internal sealed class ItemIndex
         for (int x = 64; x < Raster.Width - 64; x++)
         for (int y = 190; y <= 570; y += 190)
         {
-            int sum = 0;
-            foreach (var (inside, outside) in Circle)
-                sum += Math.Abs(image.Gray(x + inside.X, y + inside.Y) - image.Gray(x + outside.X, y + outside.Y));
-            edges[x] += sum / 64d;
+            edges[x] += Edge(image, x, y, DepotCircle);
         }
         int[] Positions(int start) => Enumerable.Range(0, 8).Select(i => start + (int)Math.Round(step * i))
             .Where(x => x < Raster.Width - 64).ToArray();
@@ -171,5 +169,27 @@ internal sealed class ItemIndex
         var columns = Columns(image);
         for (int y = 190; y <= 570; y += 190)
             foreach (int x in columns) yield return Locate(image, x, y, 142, 2);
+    }
+
+    private static double Edge(Raster image, int x, int y, (Point Inner, Point Outer)[] circle)
+    {
+        int sum = 0;
+        foreach (var (inside, outside) in circle)
+            sum += Math.Abs(image.Gray(x + inside.X, y + inside.Y) - image.Gray(x + outside.X, y + outside.Y));
+        return sum / (double)circle.Length;
+    }
+
+    public IEnumerable<Tile> Rewards(Raster image)
+    {
+        // Group gaps are slightly wider than gaps within a category.
+        // Seek the circular edge first, then refine with the item itself.
+        for (int predicted = 128; predicted < 1200;)
+        {
+            int x = Enumerable.Range(predicted - 19, 39).MaxBy(i => Edge(image, i, 574, ResultCircle));
+            if (Edge(image, x, 574, ResultCircle) < 41) yield break;
+            var tile = Locate(image, x, 574, 118, 7);
+            yield return tile;
+            predicted = x + 146;
+        }
     }
 }

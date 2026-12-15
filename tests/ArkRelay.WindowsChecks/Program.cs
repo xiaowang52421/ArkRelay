@@ -3,6 +3,40 @@ using ArkRelay.Core;
 using System.Text.Json;
 
 Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+if (args is ["--battle", .. var combatFiles])
+{
+    var game = new GameData("data");
+    var icons = new ItemIndex("data", game.Catalog);
+    using var reader = new ScreenText();
+    var battle = new BattleReader(game, reader, icons, CancellationToken.None);
+    foreach (string path in combatFiles)
+    {
+        using var source = new Bitmap(path);
+        var screen = GameScreen.Read(source, reader, CancellationToken.None);
+        string combatResult = screen.Page switch
+        {
+            Page.Stage => Json.Write(battle.Check(screen, screen.Code!)),
+            Page.Team => BattleReader.ConfirmTeam(screen).ToString(),
+            Page.Result => Json.Write(battle.ReadResult(screen, screen.Code!)),
+            _ => throw new InvalidDataException(screen.Title)
+        };
+        Console.WriteLine($"{Path.GetFileName(path)} {combatResult}");
+    }
+    return;
+}
+if (args is ["--drops", .. var settlements])
+{
+    var catalog = new GameData("data").Catalog;
+    var icons = new ItemIndex("data", catalog);
+    foreach (string path in settlements)
+    {
+        using var source = new Bitmap(path);
+        var screen = new Raster(source);
+        Console.WriteLine($"{Path.GetFileName(path)}: " + string.Join(' ', icons.Rewards(screen).Select(t =>
+            $"{t.X}/{t.Y} {t.Id} {t.Error:F1}:{t.Margin:F1}")));
+    }
+    return;
+}
 if (args is ["--scan", .. var images])
 {
     var catalog = new GameData("data").Catalog;
