@@ -3,6 +3,24 @@ using ArkRelay.Core;
 using System.Text.Json;
 
 Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+if (args is ["--scan", .. var images])
+{
+    var catalog = new GameData("data").Catalog;
+    var icons = new ItemIndex("data", catalog);
+    using var reader = new ScreenText();
+    var batch = new ScanBook(catalog, reader, new(reader, icons, CancellationToken.None), CancellationToken.None);
+    foreach (string path in images)
+    {
+        using var source = new Bitmap(path);
+        batch.Add(GameScreen.Read(source, reader, CancellationToken.None));
+        Console.WriteLine($"{Path.GetFileName(path)}: {batch.RosterCount} operators, {batch.StockCount} items.");
+    }
+    var scan = batch.Finish();
+    foreach (var op in scan.Roster ?? [])
+        Console.WriteLine($"{catalog.Operators[op.Key].Name} E{op.Value.Elite} Lv.{op.Value.Level}");
+    foreach (var warning in scan.Warnings) Console.WriteLine(warning);
+    return;
+}
 if (args is ["--crop", var detailPath, .. var rectangles])
 {
     using var source = new Bitmap(detailPath);
@@ -27,13 +45,19 @@ if (args is ["--items", .. var pictures])
 {
     var catalog = new GameData("data").Catalog;
     var icons = new ItemIndex("data", catalog);
+    using var reader = new ScreenText();
+    var counters = new Counters(reader, icons, CancellationToken.None);
     foreach (var path in pictures)
     {
         using var source = new Bitmap(path);
         var raster = new Raster(source);
         Console.WriteLine($"{Path.GetFileName(path)}: {string.Join(',', ItemIndex.Columns(raster))}");
-        foreach (var item in icons.Depot(raster).Where(t => t.Error < 20))
-            Console.WriteLine($"{item.X},{item.Y}\t{item.Error:F1}/{item.Margin:F1}\t{catalog.Items.GetValueOrDefault(item.Id, "合成玉")}");
+        var screen = GameScreen.Read(source, reader, CancellationToken.None);
+        foreach (var number in counters.Inventory(screen))
+        {
+            var item = number.Icon;
+            Console.WriteLine($"{item.X},{item.Y}\t{item.Error:F1}/{item.Margin:F1}\t{catalog.Items.GetValueOrDefault(item.Id, "合成玉")}={number.Amount}");
+        }
     }
     return;
 }
