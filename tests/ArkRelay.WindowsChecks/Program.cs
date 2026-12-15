@@ -3,6 +3,27 @@ using ArkRelay.Core;
 using System.Text.Json;
 
 Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+if (args is ["--corpus", .. var cases])
+{
+    using var reader = new ScreenText();
+    int errors = 0;
+    foreach (string sample in cases)
+    {
+        var pair = sample.Split('=', 2);
+        var expected = Enum.Parse<Page>(pair[0]);
+        using var original = new Bitmap(pair[1]);
+        var screen = GameScreen.Read(original, reader, CancellationToken.None);
+        string label = Path.GetFileName(pair[1]);
+        Console.WriteLine($"{label}: {screen.Page} {screen.Code}");
+        if (screen.Page != expected)
+        {
+            Console.WriteLine($"Mismatch for {label}, expected {expected}.");
+            errors++;
+        }
+    }
+    if (errors != 0) throw new InvalidDataException($"{errors} screen mismatches.");
+    return;
+}
 if (args is ["--transport"])
 {
     WindowReplay.Transport();

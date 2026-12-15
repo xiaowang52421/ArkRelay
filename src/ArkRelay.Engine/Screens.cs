@@ -76,7 +76,9 @@ internal sealed class Screens
         throw new IOException("无法读取游戏客户区，请检查窗口模式和两边的权限等级。");
     }
 
-    public static bool Supported(Size size) => size.Height >= 720 && size.Width * 9L == size.Height * 16L;
+    // A resized 16:9 window may round its client width to a whole pixel.
+    public static bool Supported(Size size) => size.Width >= Raster.Width && size.Height >= Raster.Height
+        && Math.Abs(9L * size.Width - 16L * size.Height) <= 9;
     internal static Point Scale(Point point, Size size)
     {
         if (!Raster.Bounds.Contains(point)) throw new ArgumentOutOfRangeException(nameof(point));
